@@ -1216,9 +1216,13 @@ const NET_PING = 2000;
 const NET_LOST = 7000;
 const NET_FAST_ID = 64;
 const NET_MAX = 16000;
-const NET_SITE = 'j-is-cool-vr.github.io/lowkey-arcade';
+// The full sites hosting the arcade. On one of them a failed connection is the network's doing, so the
+// message only names them elsewhere (the Claude preview blocks online play).
+const NET_SITES = ['lowkey-arcade.pages.dev', 'lowkey-arcade.netlify.app', 'j-is-cool.neocities.org'];
+const NET_ON_SITE = NET_SITES.concat('j-is-cool-vr.github.io').indexOf(location.hostname) >= 0;
 const NET_MSG = {
-	network: "Online play can't connect on this network. It may be blocked here (school Wi-Fi often blocks it). It also may not work inside the Claude preview; try the GitHub version of the site: " + NET_SITE,
+	network: "Online play can't connect on this network. It may be blocked here (school Wi-Fi often blocks it)." +
+		(NET_ON_SITE ? '' : ' It also may not work inside the Claude preview; try one of the full sites: ' + NET_SITES.slice(0, -1).join(', ') + ' or ' + NET_SITES[NET_SITES.length - 1] + '.'),
 	unsupported: "This browser can't do online play. Try an up-to-date Chrome, Edge, Firefox or Safari.",
 	noRoom: 'No room with that code. Check it with the host.',
 	full: 'That room is full.',
@@ -1420,8 +1424,18 @@ function calm() { try { return window.matchMedia('(prefers-reduced-motion: reduc
 function focusNode(n) { try { if (n) n.focus({ preventScroll: true }); } catch (e) {} }
 function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
 function msgNodes(msg) {
-	const i = msg.indexOf(NET_SITE);
-	return i < 0 ? [msg] : [msg.slice(0, i), mk('span', 'net-url', NET_SITE), msg.slice(i + NET_SITE.length)];
+	const out = [];
+	let rest = msg;
+	for (;;) {
+		let at = -1, hit = '';
+		NET_SITES.forEach((s) => { const i = rest.indexOf(s); if (i >= 0 && (at < 0 || i < at)) { at = i; hit = s; } });
+		if (at < 0) break;
+		if (at > 0) out.push(rest.slice(0, at));
+		out.push(mk('span', 'net-url', hit));
+		rest = rest.slice(at + hit.length);
+	}
+	if (rest) out.push(rest);
+	return out;
 }
 function trap(e, root) {
 	const f = Array.prototype.filter.call(root.querySelectorAll('button, input'), (n) => !n.disabled && n.tabIndex >= 0 && n.offsetParent !== null);

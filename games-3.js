@@ -52651,6 +52651,7 @@ cyan: '#5CE1FF', btn: 'rgba(36, 46, 74, 0.94)', btnHi: 'rgba(58, 72, 112, 0.98)'
 
 const G = 9.81;
 const STEP = 1 / 120, SUBS = 8, SH = STEP / SUBS, MAX_STEPS = 8;
+const FAST_K = 3;                   // FAST in a test runs the clock this many times faster (MAX_STEPS still caps a frame)
 const DZ = 2.0;                     // the two side trusses sit at z = +-DZ; the build grid is on the front one
 const ZF = DZ;
 const ROAD_W = 4.4;
@@ -52661,6 +52662,7 @@ const SETTLE = 0.7;                 // gravity eases in over this many seconds w
 const BEAM_DAMP = 0.05, AIR_DAMP = 0.35;
 const TYRE_SAG = 0.05, TYRE_DAMP = 0.08, GRIP = 0.85;   // tyres squash 5 cm under their share of the load
 const FORCE_FILTER = 0.06;          // beams break on force averaged over ~15 ms, not on single-substep spikes
+const CORNER_LIP = 0.25;            // a joint built on a bank or islet corner still rests on it this far past the edge
 
 const M_ROAD = 0, M_WOOD = 1, M_STEEL = 2, M_CABLE = 3, M_PISTON = 4;
 const MATS = [
@@ -52678,8 +52680,10 @@ truck: { name: 'Truck', m: 9, wb: 5.4, r: 0.55, hc: 1.2, spd: 5, len: 7.8, wid: 
 bus: { name: 'Bus', m: 6.5, wb: 6.0, r: 0.52, hc: 1.15, spd: 5.5, len: 8.8, wid: 2.3 },
 loco: { name: 'Train', m: 7, wb: 4.8, r: 0.45, hc: 1.2, spd: 6, len: 6.8, wid: 2.4 },
 wagon: { name: 'Wagon', m: 5, wb: 4.8, r: 0.45, hc: 1.05, spd: 6, len: 6.6, wid: 2.4 },
+hauler: { name: 'Hauler', m: 14, wb: 6.6, r: 0.6, hc: 1.35, spd: 3.5, len: 10.4, wid: 2.6 },
 };
-const VT_KEYS = ['car', 'van', 'truck', 'bus', 'loco', 'wagon'];
+const VT_KEYS = ['car', 'van', 'truck', 'bus', 'loco', 'wagon', 'hauler'];
+const PON_K = 65, PON_M = 1.2, PON_FREE = 0.9, PON_C = 20;
 
 const REGIONS = [
 { name: 'Mossback Creek', sub: 'River canyon', req: 0, first: 0, sky: [0x2f5f9e, 0x8fbbe0, 0xd8e7ee], fog: 0xbfd3dc, sun: 0xfff0d8, sunI: 0.75,
@@ -52687,14 +52691,16 @@ hemi: [0xe4f0ff, 0x4a5e3a], hemiI: 0.85, grass: 0x5b8f3f, soil: 0x6b5a40, rock: 
 { name: 'Saltgate Harbour', sub: 'Harbour inlet', req: 10, first: 8, sky: [0x241f50, 0xb0607a, 0xffb27a], fog: 0xe0a27e, sun: 0xffc89a, sunI: 0.8,
 hemi: [0xffd9c0, 0x45404a], hemiI: 0.8, grass: 0x6e6c66, soil: 0x58544f, rock: [0x7d7672, 0x68625e], water: 0x24506f, flora: 1, floraC: 0x426e4c, prop: 0, mtn: [0x4a3f5e, 0x6e5a78] },
 { name: 'Highcrag Gorge', sub: 'Mountain gorge', req: 24, first: 16, sky: [0x1a2f55, 0x7fa6cf, 0xe3edf5], fog: 0xd2dfec, sun: 0xf4f8ff, sunI: 0.7,
-hemi: [0xeef6ff, 0x5a6470], hemiI: 0.9, grass: 0xe6edf4, soil: 0x8a8f99, rock: [0x626a77, 0x505663], water: 0x2c6076, flora: 2, floraC: 0x2c5b45, prop: 0x6a707c, mtn: [0x56627a, 0xf2f6fa] },
+hemi: [0xeef6ff, 0x5a6470], hemiI: 0.9, grass: 0xe6edf4, soil: 0x8a8f99, rock: [0x626a77, 0x505663], water: 0x2c6076, flora: 2, floraC: 0x2c5b45, prop: 0x6a707c, mtn: [0x56627a, 0xf2f6fa], mtnH: 50 },
 { name: 'Rustcliff Rift', sub: 'Desert ravine', req: 40, first: 23, sky: [0x2b1840, 0x9a4060, 0xff9a62], fog: 0xd88c68, sun: 0xffb07a, sunI: 0.85,
 hemi: [0xffd2b0, 0x5a2e22], hemiI: 0.8, grass: 0xc27b48, soil: 0x9a5434, rock: [0xa8573c, 0x8a432e], water: 0x2c5c66, flora: 3, floraC: 0x7a7f3c, prop: 0x92503a, mtn: [0x6e3a3a, 0xb86a4a] },
+{ name: 'Coldwake Fjord', sub: 'Night fjord', req: 47, first: 30, mtnH: 80, sky: [0x050816, 0x1f5f5a, 0x26365a], fog: 0x1e2a44, sun: 0xbfd4ff, sunI: 0.7,
+hemi: [0x9fb6e0, 0x20262e], hemiI: 0.9, grass: 0x3c4a4a, soil: 0x3a3632, rock: [0x3e4552, 0x333944], water: 0x0f2a3a, flora: 4, floraC: 0x1f3a33, prop: 0x4a505c, mtn: [0x1c2436, 0x8fa2bf] },
 ];
 
 function LV(name, o) {
 return Object.assign({ name: name, S: 10, yR: 0, yW: -6, top: 6, an: [], isl: [], ramp: null, veh: [['car', 0]],
-boats: [], mats: 'RW', budget: 2000, ch: ['beams', 8], hint: '', rail: false, spd: 0, guide: null }, o);
+boats: [], pon: [], mats: 'RW', budget: 2000, ch: ['beams', 8], hint: '', hintT: '', rail: false, spd: 0, guide: null, sd: 0 }, o);
 }
 const LEVELS = [
 LV('First Crossing', { S: 6, yW: -5, an: [[0, 0], [6, 0], [0, -2], [6, -2]], veh: [['van', 0]], budget: 1500, ch: ['stress', 60],
@@ -52759,13 +52765,37 @@ hint: 'Five vehicles, two of them trucks. No weak spots.' }),
 LV('Grand Finale', { S: 32, yW: -9, top: 12, isl: [[10, 11, -4], [21, 22, -4]], an: [[0, 0], [32, 0], [10, -4], [11, -4], [21, -4], [22, -4], [0, 10], [32, 10]], boats: [[0, -2.5, 16, 3.5]],
 veh: [['car', 0], ['van', 2], ['bus', 5], ['truck', 9]], mats: 'RWSC', budget: 13000, ch: ['beams', 34],
 hint: 'The final test: keep the middle lane clear for the barge and carry everything across.' }),
+LV('First Float', { S: 24, yW: -1, top: 6, an: [[0, 0], [24, 0]], pon: [[6, 0], [12, 0], [18, 0]], veh: [['van', 0], ['car', 2.4]], mats: 'RWS', budget: 6000, ch: ['beams', 20],
+hint: 'Too deep for piers. Rest the road on the moored floats. They dip a little under every load.' }),
+LV('Headroom', { S: 24, yW: -3, top: 7, an: [[0, 0], [24, 0], [0, -2], [24, -2]], pon: [[6, -2], [12, -2], [18, -2]], boats: [[0, -0.4, 9, 2.4], [8, -0.4, 15, 2.4]],
+veh: [['van', 0], ['bus', 3], ['van', 8]], mats: 'RWS', budget: 7000, ch: ['beams', 23],
+hint: 'The work boats need more headroom than a flat floating road leaves. The road does not have to stay flat.' }),
+LV('Heavy Lift', { S: 16, yW: -9, top: 8, an: [[0, 0], [16, 0], [0, -4], [16, -4], [0, -8], [16, -8]], veh: [['hauler', 0]], mats: 'RWSC', budget: 8500, ch: ['max', M_STEEL, 4],
+hint: 'The hauler: fourteen tonnes on two axles, and slow. Every beam under it works hard.' }),
+LV('Dead Weight', { S: 24, yW: -2, top: 2, an: [[0, 0], [24, 0], [0, -1], [24, -1]], pon: [[4, -1], [8, -1], [12, -1], [16, -1], [20, -1]], veh: [['truck', 0], ['van', 3], ['car', 5]], mats: 'RWS', budget: 12000, ch: ['stress', 87],
+hint: 'A loaded truck on floats. Short trusses between them snap under it, so tie the deck into one long truss.' }),
+LV('Shift Change', { S: 18, yW: -6, top: 12, an: [[0, 0], [0, 9], [0, -3]], boats: [[1, 3, 11, 2.6], [26, 3, 11, 2.6]], veh: [['car', 0], ['van', 10], ['truck', 30]], mats: 'RWSCP', budget: 14200, ch: ['beams', 23],
+hint: 'Two barges and the longest leaf yet. It must lift, drop and lift again without tearing.' }),
+LV('Deep Moorings', { S: 24, sd: 7, yW: -6, top: 6, an: [[0, 0], [24, 0], [0, -3], [24, -3]], pon: [[8, -5], [16, -5]], veh: [['bus', 0], ['car', 3]], mats: 'RWSC', budget: 10200, ch: ['beams', 25],
+hint: 'The floats ride far below the road. Tall legs carry the deck down to them.' }),
+LV('Late Freight', { S: 16, rail: true, yW: -5, top: 12, an: [[0, 0], [0, 9], [0, -3]], boats: [[0, 3, 9, 2.6]], veh: [['train', 4, 2]], mats: 'RWSCP', budget: 12500, ch: ['beams', 24],
+hint: 'The freight waits while the barge goes through. Then the lowered leaf has to carry it.' }),
+LV('Hold the Line', { S: 12, yW: -5, top: 11, an: [[0, 0], [0, 9], [0, -3]], boats: [[6.7, 3, 7.5, 2.4]], veh: [['hauler', 8], ['car', 9.5]], mats: 'RWSCP', budget: 10000, ch: ['beams', 16],
+hint: 'AUTO waits for the slow hauler, and the barge gets there first. Press H before the hauler rolls on, and again once the barge is past.',
+hintT: 'AUTO waits for the slow hauler, and the barge gets there first. Tap RAISE before the hauler rolls on, then LOWER once the barge is past.' }),
+LV('Split Channel', { S: 36, yW: -4, top: 11, isl: [[10, 12, 0]], an: [[0, 0], [0, 9], [0, -2], [12, 0], [36, 0]], pon: [[16, -3], [20, -3], [24, -3], [28, -3], [32, -3]],
+boats: [[0, 3, 7, 2]], veh: [['bus', 4], ['van', 6], ['van', 9]], mats: 'RWSCP', budget: 12800, ch: ['no', M_STEEL],
+hint: 'Lift a span over the channel to the islet, then float a light road to the far shore.' }),
+LV('Coldwake Crossing', { S: 40, yW: -4, top: 12, isl: [[10, 12, 0]], an: [[0, 0], [0, 9], [0, -2], [12, 0], [40, 0]], pon: [[16, -3], [20, -3], [24, -3], [30, -3], [34, -3]],
+boats: [[0, 3, 7, 2], [19, -0.7, 27, 2.4]], veh: [['car', 3], ['bus', 4], ['van', 6], ['van', 8]], mats: 'RWSCP', budget: 13500, ch: ['beams', 47],
+hint: 'The last crossing: a lifting span, the islet, a floating road and a work boat that needs headroom.' }),
 ];
-const REGION_END = [8, 16, 23, 30];
-function regionOf(i) { for (let r = 0; r < 4; r++) if (i < REGION_END[r]) return r; return 3; }
+const REGION_END = [8, 16, 23, 30, 40];
+function regionOf(i) { for (let r = 0; r < REGIONS.length; r++) if (i < REGION_END[r]) return r; return REGIONS.length - 1; }
 const SANDBOX = LV('Sandbox', { S: 24, yW: -9, top: 12, isl: [[11, 13, -4]], an: [[0, 0], [24, 0], [0, -3], [24, -3], [0, -6], [24, -6], [12, -4], [0, 10], [24, 10]],
 veh: [['car', 0]], mats: 'RWSCP', budget: 0, ch: ['beams', 999], hint: 'Sandbox: unlimited budget and every material. V picks the test vehicle.' });
-const SANDBOX_VEH = [[['car', 0]], [['van', 0]], [['truck', 0]], [['bus', 0]], [['train', 0, 2]], [['car', 0], ['van', 1.6], ['truck', 4], ['bus', 8]]];
-const SANDBOX_VEH_NAME = ['Car', 'Van', 'Truck', 'Bus', 'Train', 'Convoy'];
+const SANDBOX_VEH = [[['car', 0]], [['van', 0]], [['truck', 0]], [['bus', 0]], [['train', 0, 2]], [['car', 0], ['van', 1.6], ['truck', 4], ['bus', 8]], [['hauler', 0]]];
+const SANDBOX_VEH_NAME = ['Car', 'Van', 'Truck', 'Bus', 'Train', 'Convoy', 'Hauler'];
 
 function chText(ch) {
 if (ch[0] === 'beams') return 'Use ' + ch[1] + ' beams or fewer';
@@ -53166,6 +53196,31 @@ gBox(b, -0.7, 1.15, 0, 5.02, 0.2, 2.02, 0xffc93c);
 gBox(b, -2.2, 2.6, 0, 0.5, 0.35, 0.5, 0x2a2e36);
 gBox(b, 2.3, 3.45, 0, 0.6, 0.2, 0.6, SENSOR);
 gBox(b, 3.31, 1.2, 0, 0.06, 0.3, 0.9, HEAD);
+} else if (t === 'hauler') {
+gBox(b, 0, 0.38, 0, 10.2, 0.3, 2.2, 0x2a2d34);
+gBox(b, 3.95, 1.5, 0, 2.3, 2.0, 2.5, 0xc7672c);
+gBox(b, 4.72, 2.0, 0, 0.62, 0.78, 2.54, GLASS);
+gBox(b, 3.95, 0.72, 0, 2.32, 0.2, 2.52, 0x2a2d34);
+gBox(b, 3.6, 2.62, 0, 0.5, 0.22, 0.5, SENSOR);
+gBox(b, 2.68, 2.1, 1.0, 0.16, 1.5, 0.16, 0x1d222c);
+gBox(b, -1.25, 0.72, 0, 7.7, 0.26, 2.56, 0x3a3f4a);
+gBox(b, -1.25, 0.6, 0, 7.72, 0.1, 2.58, 0xffc93c);
+const tr = 1.02, tl = 5.6, tx0 = -1.45 - tl / 2, tx1 = -1.45 + tl / 2, ty = 0.85 + tr + 0.08;
+for (let i = 0; i < 12; i++) {
+const a0 = i / 12 * TAU, a1 = (i + 1) / 12 * TAU;
+const y0 = ty + Math.cos(a0) * tr, z0 = Math.sin(a0) * tr, y1 = ty + Math.cos(a1) * tr, z1 = Math.sin(a1) * tr;
+gQuad(b, tx0, y0, z0, tx0, y1, z1, tx1, y1, z1, tx1, y0, z0, 0x9aa3b2, 0.92 + 0.08 * Math.cos(a0));
+gTri(b, tx1, ty, 0, tx1, y0, z0, tx1, y1, z1, 0x6e7787);
+gTri(b, tx0, ty, 0, tx0, y1, z1, tx0, y0, z0, 0x6e7787);
+for (let s = -1; s <= 1; s += 2) {
+const sx = -1.45 + s * 1.55, sr = tr + 0.05;
+gQuad(b, sx - 0.1, ty + Math.cos(a0) * sr, Math.sin(a0) * sr, sx - 0.1, ty + Math.cos(a1) * sr, Math.sin(a1) * sr,
+sx + 0.1, ty + Math.cos(a1) * sr, Math.sin(a1) * sr, sx + 0.1, ty + Math.cos(a0) * sr, Math.sin(a0) * sr, 0x1d222c);
+}
+}
+for (let s = -1; s <= 1; s += 2) for (let k = -1; k <= 1; k += 2) gBox(b, -1.45 + s * 2.2, 1.05, k * 0.78, 0.46, 0.42, 0.42, 0xffc93c);
+for (let k = 0; k < 4; k++) gBox(b, -5.1, 0.62, -0.96 + k * 0.64, 0.06, 0.2, 0.32, k % 2 ? 0x1d222c : 0xffc93c);
+gBox(b, 5.12, 0.85, 0, 0.06, 0.16, 2.0, HEAD); gBox(b, -5.12, 0.95, 0, 0.06, 0.24, 2.2, TAIL);
 } else {
 gBox(b, 0, 0.45, 0, 6.6, 0.36, 2.3, DARK);
 gBox(b, 0, 1.7, 0, 6.2, 2.1, 2.4, 0x6f86a6);
@@ -53277,8 +53332,9 @@ function clearDebris() { for (let i = 0; i < DEB.length; i++) DEB[i].on = false;
 const envGroup = new THREE.Group();
 scene.add(envGroup);
 let level = null, levelIdx = -1, envFor = null;
-let flagMesh = null, lampMat = null, gridGroup = null;
+let flagMesh = null, lampMat = null, gridGroup = null, ponHull = null, ponTrim = null;
 const boatMeshes = [];
+const PON_MAXI = 8;
 function clearEnv() {
 while (envGroup.children.length) {
 const o = envGroup.children[0];
@@ -53287,7 +53343,7 @@ envGroup.remove(o);
 }
 for (let i = 0; i < envList.length; i++) { try { envList[i].dispose(); } catch (err) { /* already gone */ } }
 envList = [];
-flagMesh = null; lampMat = null; gridGroup = null; boatMeshes.length = 0;
+flagMesh = null; lampMat = null; gridGroup = null; ponHull = null; ponTrim = null; boatMeshes.length = 0;
 }
 function edgeOff(side, z, S) {
 if (z > 4) { const f = Math.min(1, (z - 4) / 10); return (z - 4) * 0.16 + f * (0.9 + 0.8 * Math.sin(z * 0.09 + side)); }
@@ -53437,6 +53493,24 @@ const lamp = new THREE.Mesh(envKeep(new THREE.SphereGeometry(0.2, 8, 6)), lampMa
 lamp.position.set(-4.5, 3.75, 3.4);
 envGroup.add(lamp);
 }
+if (L.pon.length) {
+const hb = gb(), tb = gb();
+gBox(hb, 0, -0.5, 0, 1.6, 1.0, 5.2, 0xffffff);
+gBox(hb, 0, -0.6, 2.72, 1.3, 0.7, 0.26, 0xdddddd); gBox(hb, 0, -0.6, -2.72, 1.3, 0.7, 0.26, 0xdddddd);
+gBox(tb, 0, -0.14, 0, 1.64, 0.1, 5.24, 0xd9a82b);
+gBox(tb, 0, -0.86, 0, 1.63, 0.08, 5.23, 0x15181e);
+for (let e = -1; e <= 1; e += 2) {
+const z0 = e * 2.5, z1 = e * 4.6, y0 = -0.3, y1 = -2.4, w = 0.03, l = Math.hypot(y1 - y0, z1 - z0), ny = -(z1 - z0) / l * w, nz = (y1 - y0) / l * w;
+gQuad(tb, -w, y0, z0, w, y0, z0, w, y1, z1, -w, y1, z1, 0x2a2e36);
+gQuad(tb, 0, y0 - ny, z0 - nz, 0, y0 + ny, z0 + nz, 0, y1 + ny, z1 + nz, 0, y1 - ny, z1 - nz, 0x2a2e36);
+}
+ponHull = new THREE.InstancedMesh(envKeep(gFinish(hb)), envKeep(new THREE.MeshLambertMaterial({ vertexColors: true })), PON_MAXI);
+ponTrim = new THREE.InstancedMesh(envKeep(gFinish(tb)), envKeep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), PON_MAXI);
+TC.setHex(0x39424f);
+for (let i = 0; i < PON_MAXI; i++) ponHull.setColorAt(i, TC);
+ponHull.frustumCulled = false; ponTrim.frustumCulled = false; ponHull.count = 0; ponTrim.count = 0;
+envGroup.add(ponHull); envGroup.add(ponTrim);
+}
 flagMesh = new THREE.Mesh(envKeep(new THREE.PlaneGeometry(2.2, 1.2)), envKeep(new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide })));
 flagMesh.position.set(fx, yR + 4.3, 0);
 flagMesh.rotation.y = Math.PI / 2;
@@ -53444,7 +53518,7 @@ envGroup.add(flagMesh);
 const mb = gb(), mr = rng(levelSeed(L) + 5);
 for (let i = 0; i < 26; i++) {
 const a = Math.PI * 0.42 + (i / 25) * Math.PI * 1.16, rad = 300 + mr() * 90;
-const cx = S / 2 + Math.sin(a) * rad * 1.15, cz = -40 + Math.cos(a) * rad, r = 55 + mr() * 70, h = 60 + mr() * 110 + (R === REGIONS[2] ? 50 : 0);
+const cx = S / 2 + Math.sin(a) * rad * 1.15, cz = -40 + Math.cos(a) * rad, r = 55 + mr() * 70, h = 60 + mr() * 110 + (R.mtnH || 0);
 const sides = 6, rot = mr() * TAU, by = L.yW - 4;
 for (let k = 0; k < sides; k++) {
 const a0 = rot + k / sides * TAU, a1 = rot + (k + 1) / sides * TAU;
@@ -53485,10 +53559,10 @@ gBox(bb, bt[2], yW + 1.05, 0, hwH * 2 + 0.06, 0.18, 10.46, 0xff5d5d);
 gQuad(bb, bt[2] - hwH, yW + 1.0, z1 - 0.8, bt[2] + hwH, yW + 1.0, z1 - 0.8, bt[2], yW + 1.0, z1 + 1.4, bt[2], yW + 1.0, z1 + 1.4, 0x2b3346);
 gTri(bb, bt[2] - hwH, yW - 0.6, z1 - 0.8, bt[2], yW + 1.0, z1 + 1.4, bt[2] - hwH, yW + 1.0, z1 - 0.8, 0x2b3346);
 gTri(bb, bt[2] + hwH, yW - 0.6, z1 - 0.8, bt[2] + hwH, yW + 1.0, z1 - 0.8, bt[2], yW + 1.0, z1 + 1.4, 0x2b3346);
-gBox(bb, bt[2], yW + 1.9, z0 + 1.6, hwH * 1.3, 1.7, 2.4, 0xe6eaf0);
-gBox(bb, bt[2], yW + 2.2, z0 + 2.85, hwH * 1.2, 0.5, 0.08, GLASS);
-for (let k = 0; k < 3; k++) gBox(bb, bt[2] + (k - 1) * hwH * 0.62, yW + 1.75, 2.0, hwH * 0.55, 1.3, 2.6, [0xff8a2a, 0x2dd4c0, 0xffc93c][k]);
-const gh = top - (yW + 1.1);
+const gh = top - (yW + 1.1), cab = Math.min(1.7, gh - 0.15), crate = Math.min(1.3, gh - 0.25);
+gBox(bb, bt[2], yW + 1.05 + cab / 2, z0 + 1.6, hwH * 1.3, cab, 2.4, 0xe6eaf0);
+gBox(bb, bt[2], yW + 2.2 - (1.7 - cab) * 0.7, z0 + 2.85, hwH * 1.2, Math.min(0.5, cab * 0.3), 0.08, GLASS);
+for (let k = 0; k < 3; k++) gBox(bb, bt[2] + (k - 1) * hwH * 0.62, yW + 1.1 + crate / 2, 2.0, hwH * 0.55, crate, 2.6, [0xff8a2a, 0x2dd4c0, 0xffc93c][k]);
 gBox(bb, bt[2] - hwH + 0.25, yW + 1.1 + gh / 2, -1.2, 0.3, gh, 0.3, 0xffc93c);
 gBox(bb, bt[2] + hwH - 0.25, yW + 1.1 + gh / 2, -1.2, 0.3, gh, 0.3, 0xffc93c);
 gBox(bb, bt[2], top - 0.15, -1.2, hwH * 2, 0.3, 0.36, 0xffc93c);
@@ -53506,7 +53580,7 @@ waterMat.color.setHex(R.water);
 water.position.set(S / 2, L.yW, -120);
 envFor = L;
 }
-function levelSeed(L) { return Math.round(L.S * 131 + L.yW * 17 + L.an.length * 7 + L.isl.length * 3 + (L.rail ? 50 : 0)); }
+function levelSeed(L) { return Math.round(L.S * 131 + L.yW * 17 + L.an.length * 7 + L.isl.length * 3 + (L.rail ? 50 : 0)) + (L.sd || 0); }
 function buildFlora(L, R) {
 const S = L.S, fb = gb(), rr = rng(levelSeed(L));
 if (R.flora === 0 || R.flora === 2) {
@@ -53516,6 +53590,10 @@ gCone(fb, 0, 3.4, 0, 1.6, 3.2, 7, R.flora === 2 ? 0xeef3f8 : 0x3d8a4e, 0.4);
 } else if (R.flora === 1) {
 gBox(fb, 0, 0.8, 0, 0.35, 1.6, 0.35, 0x6b4a30);
 gCone(fb, 0, 1.2, 0, 1.6, 1.4, 6, R.floraC); gCone(fb, 0, 2.4, 0, 1.2, 1.6, 6, 0x5a8a5a, 0.5);
+} else if (R.flora === 4) {
+gBox(fb, 0, 0.6, 0, 0.3, 1.2, 0.3, 0x2b2420);
+gCone(fb, 0, 1.3, 0, 1.4, 3.4, 7, R.floraC);
+gCone(fb, 0, 3.2, 0, 1.0, 2.8, 7, 0x16302a, 0.4);
 } else {
 gCone(fb, 0, 0, 0, 1.3, 5.5, 5, 0xa8573c); gCone(fb, 0.9, 0, 0.6, 0.8, 2.6, 5, 0x8a432e, 0.3);
 gCone(fb, -1.2, 0, -0.5, 0.9, 1.0, 6, R.floraC, 0.2);
@@ -53539,6 +53617,7 @@ n++;
 fm.count = n;
 fm.instanceMatrix.needsUpdate = true; fm.instanceColor.needsUpdate = true;
 envGroup.add(fm);
+if (R.flora === 4) { quayProps(L, R, rr); return; }
 const harbour = R.flora === 1;
 const pg = harbour ? envKeep(new THREE.BoxGeometry(1, 1, 1)) : envKeep(new THREE.DodecahedronGeometry(1, 0));
 const PN = 40, pm = new THREE.InstancedMesh(pg, envKeep(new THREE.MeshLambertMaterial({ color: 0xffffff })), PN);
@@ -53568,6 +53647,59 @@ pm.count = n;
 pm.instanceMatrix.needsUpdate = true; pm.instanceColor.needsUpdate = true;
 envGroup.add(pm);
 }
+function quayProps(L, R, rr) {
+const S = L.S, mat = envKeep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+const bb = gb();
+for (let i = 0; i < 8; i++) {
+const a0 = i / 8 * TAU, a1 = (i + 1) / 8 * TAU, c0 = Math.cos(a0) * 0.25, s0 = Math.sin(a0) * 0.25, c1 = Math.cos(a1) * 0.25, s1 = Math.sin(a1) * 0.25;
+gQuad(bb, c0, 0, s0, c1, 0, s1, c1, 0.7, s1, c0, 0.7, s0, R.prop, 0.9 + 0.1 * Math.cos(a0 - 0.8));
+gQuad(bb, c0 * 1.25, 0.7, s0 * 1.25, c1 * 1.25, 0.7, s1 * 1.25, c1 * 1.25, 0.8, s1 * 1.25, c0 * 1.25, 0.8, s0 * 1.25, 0x2a2d34);
+gTri(bb, 0, 0.8, 0, c1 * 1.25, 0.8, s1 * 1.25, c0 * 1.25, 0.8, s0 * 1.25, 0x2a2d34);
+}
+const PN = 40, pm = new THREE.InstancedMesh(envKeep(gFinish(bb)), mat, PN);
+pm.frustumCulled = false;
+let n = 0;
+for (let side = -1; side <= 1 && n < PN; side += 2) {
+for (let z = -72; z <= 42 && n < PN; z += 5.5) {
+if (Math.abs(z) < 8) continue;
+const zz = z + (rr() - 0.5) * 1.2, ex = side < 0 ? -edgeOff(-1, zz, S) : S + edgeOff(1, zz, S), x = ex + side * (1.1 + rr() * 0.5);
+const s = 1 + rr() * 0.3;
+DUM.position.set(x, (side < 0 ? 0 : L.yR) + hillAt(x, zz, 1.4) - 0.02, zz); DUM.rotation.set(0, rr() * TAU, 0); DUM.scale.set(s, s, s); DUM.updateMatrix();
+pm.setMatrixAt(n++, DUM.matrix);
+}
+}
+pm.count = n;
+pm.instanceMatrix.needsUpdate = true;
+envGroup.add(pm);
+const pb = gb();
+gBox(pb, 0, 2.1, 0, 0.14, 4.2, 0.14, 0x22262e);
+gBox(pb, 0, 4.12, 0.4, 0.1, 0.1, 0.8, 0x22262e);
+gBox(pb, 0, 0.12, 0, 0.32, 0.24, 0.32, 0x22262e);
+const LN = 12, poles = new THREE.InstancedMesh(envKeep(gFinish(pb)), mat, LN);
+const heads = new THREE.InstancedMesh(envKeep(new THREE.BoxGeometry(0.35, 0.2, 0.35)), envKeep(new THREE.MeshBasicMaterial({ color: 0xffc46b })), LN);
+poles.frustumCulled = false; heads.frustumCulled = false;
+let k = 0;
+for (let side = -1; side <= 1; side += 2) {
+for (let q = 0, made = 0; q < 8 && made < LN / 2 && k < LN; q++) {
+const x = side < 0 ? -6 - q * 10 : S + 6 + q * 10;
+let clear = Math.abs(x - L.flagX) >= 1.5 && (L.mats.indexOf('P') < 0 || Math.abs(x + 4.5) >= 1.5);
+for (let i = 0; i < L.an.length; i++) {
+const ax = L.an[i][0], tx = ax <= 0 ? ax - 0.55 : ax >= S ? ax + 0.55 : ax + 0.5;
+if (Math.abs(x - ax) < 1.5 || Math.abs(x - tx) < 1.5) clear = false;
+}
+if (!clear || (L.ramp && side < 0 && x > -L.ramp.len - 1)) continue;
+const y = side < 0 ? leftTopAt(L, x) : L.yR;
+DUM.position.set(x, y, -3.6); DUM.rotation.set(0, 0, 0); DUM.scale.set(1, 1, 1); DUM.updateMatrix();
+poles.setMatrixAt(k, DUM.matrix);
+DUM.position.set(x, y + 4.02, -2.8); DUM.updateMatrix();
+heads.setMatrixAt(k, DUM.matrix);
+k++; made++;
+}
+}
+poles.count = k; heads.count = k;
+poles.instanceMatrix.needsUpdate = true; heads.instanceMatrix.needsUpdate = true;
+envGroup.add(poles); envGroup.add(heads);
+}
 
 let mode = 'title', sub = 'build', paused = false, destroyed = false, raf = 0, lastT = performance.now();
 let region = REGIONS[0], animT = 0, overAt = 0, results = null;
@@ -53589,6 +53721,10 @@ let nRoad = 0;
 const lA = new Int16Array(MAXL), lB = new Int16Array(MAXL), lLen = new Float64Array(MAXL);
 let nL = 0;
 const JMASS = new Float64Array(MAXJ);
+const pPon = new Uint8Array(MAXP), pPX = new Float64Array(MAXP), pPY = new Float64Array(MAXP);
+let nPon = 0;
+const pRest = new Uint8Array(MAXP);
+const jDrv = new Uint8Array(MAXJ);
 let ts = null, nts = 0;
 
 const VEH = [];
@@ -53598,20 +53734,21 @@ const GF = new Float64Array(MAXV), GR = new Float64Array(MAXV), GT = new Float64
 const GBEST = new Float64Array(MAXV), GSTUCK = new Float64Array(MAXV);
 const GDONE = new Uint8Array(MAXV), GSUNK = new Uint8Array(MAXV), GLEAD = new Int16Array(MAXV);
 const BOATS = [];
-for (let i = 0; i < 2; i++) BOATS.push({ on: false, active: false, passed: false, blocked: false, z: BOAT_Z0, delay: 0, top: 0, cx: 0, hw: 0, horn: false });
+for (let i = 0; i < 2; i++) BOATS.push({ on: false, active: false, passed: false, blocked: false, z: BOAT_Z0, delay: 0, top: 0, cx: 0, hw: 0, horn: false, lift: false, wait: false, held: false });
 
-let testing = false, testT = 0, acc = 0, alpha = 1, slowMo = false, maxTestT = 60;
+let testing = false, testT = 0, acc = 0, alpha = 1, slowMo = false, fastFwd = false, maxTestT = 60;
 let pistonPhase = 0, pistonTarget = 0, pistonManual = false, hasPistons = false, pistonSoundT = 0, pistonsDown = true, pistonIdleT = 0;
 let peakStress = 0, maxRatioNow = 0, maxBeam = -1, brokenCount = 0, winT = 0, stuckWarn = false;
-const firstBreak = { on: false, x: 0, y: 0, mat: 0, ten: false };
+const firstBreak = { on: false, x: 0, y: 0, mat: 0, ten: false, lift: false };
 const failInfo = { on: false, what: '', why: '', x: 0, y: 0, t: 0 };
-let lastTip = '', failCount = 0, shake = 0, flash = 0, budgetFlash = 0, creakT = 0;
+let lastTip = '', failCount = 0, shake = 0, flash = 0, budgetFlash = 0, creakT = 0, autoHeld = false;
 
 function substep(h, gs, settling) {
 const gh = G * gs * h, damp = 1 - (AIR_DAMP + settling * 9) * h;
 for (let i = 0; i < np; i++) {
 if (pW[i] === 0) continue;
 pVY[i] -= gh;
+if (pPon[i]) { const B = PON_M * G * gs + PON_K * (pPY[i] - pY[i]); if (B > 0) pVY[i] += B * pW[i] * h; pVY[i] -= PON_C * pVY[i] * pW[i] * h; }
 pVX[i] *= damp; pVY[i] *= damp;
 pOX[i] = pX[i]; pOY[i] = pY[i];
 pX[i] += pVX[i] * h; pY[i] += pVY[i] * h;
@@ -53649,6 +53786,7 @@ if (!V.on || V.sunk) continue;
 contactWheel(V.p0); contactWheel(V.p0 + 1);
 }
 for (let j = 0; j < nJ; j++) if (pW[j] > 0) contactJoint(j);
+if (nPon) for (let j = 0; j < nJ; j++) if (pPon[j]) pX[j] = pPX[j];   // moored: floats ride up and down only
 const ih = 1 / h;
 for (let i = 0; i < np; i++) {
 if (pW[i] === 0) continue;
@@ -53731,13 +53869,14 @@ pX[i] = x; pY[i] = y;
 }
 function contactJoint(i) {
 let x = pX[i], y = pY[i];
+const lip = pRest[i] ? CORNER_LIP : 0;
 for (let q = 0; q < nts; q++) {
 const o = q * 7, ax = ts[o], ay = ts[o + 1], nx = ts[o + 4], ny = ts[o + 5], len = ts[o + 6];
 const s = (x - ax) * nx + (y - ay) * ny;
 if (s >= 0 || s < -0.8) continue;
 const tx = ny, ty = -nx;   // along the segment from a toward b
 const u = (x - ax) * tx + (y - ay) * ty;
-if (u < 0 || u > len) continue;
+if ((u < 0 || u > len) && (!lip || ny < 0.7 || s < -lip || u < -lip || u > len + lip)) continue;
 x -= s * nx; y -= s * ny;
 let slide = (x - pOX[i]) * tx + (y - pOY[i]) * ty;
 const lim = -s * 0.7;
@@ -53767,7 +53906,10 @@ bOn[k] = 0;
 brokenCount++;
 const a = bA[k], b = bB[k], m = bMat[k], ax = pX[a], ay = pY[a], bx = pX[b], by = pY[b];
 const mx = (ax + bx) / 2, my = (ay + by) / 2, ang = Math.atan2(by - ay, bx - ax), len = Math.hypot(bx - ax, by - ay);
-if (!firstBreak.on) { firstBreak.on = true; firstBreak.x = mx; firstBreak.y = my; firstBreak.mat = m; firstBreak.ten = bF[k] > 0; }
+if (!firstBreak.on) {
+firstBreak.on = true; firstBreak.x = mx; firstBreak.y = my; firstBreak.mat = m; firstBreak.ten = bF[k] > 0;
+firstBreak.lift = hasPistons && (pistonPhase > 0 || !pistonsDown) && (jDrv[a] === 1 || jDrv[b] === 1);   // torn while the pistons moved the leaf
+}
 const vx = (pVX[a] + pVX[b]) / 2, vy = (pVY[a] + pVY[b]) / 2, hl = len / 2;
 if (m === M_ROAD) {
 addDebris((ax + mx) / 2, (ay + my) / 2 - 0.14, 0, hl * 0.96, 0.28, ROAD_W, ang, vx - 1, vy, 0x3a3f4a);
@@ -53786,7 +53928,7 @@ sfx('snap', m);
 }
 
 let beams = [];
-const jx = [], jy = [], jAn = [], bJA = [], bJB = [];
+const jx = [], jy = [], jAn = [], jPn = [], bJA = [], bJB = [];
 let jKey = {};
 let designCost = 0;
 const matCount = [0, 0, 0, 0, 0];
@@ -53798,15 +53940,16 @@ function keyOf(x, y) { return (x + 1000) * 4096 + (y + 1000); }
 function addJ(x, y, anchor) {
 const k = keyOf(x, y);
 let i = jKey[k];
-if (i === undefined) { i = jx.length; jKey[k] = i; jx.push(x); jy.push(y); jAn.push(!!anchor); }
+if (i === undefined) { i = jx.length; jKey[k] = i; jx.push(x); jy.push(y); jAn.push(!!anchor); jPn.push(0); }
 return i;
 }
 function jointAt(x, y) { const i = jKey[keyOf(x, y)]; return i === undefined ? -1 : i; }
 function beamLen(b) { return Math.hypot(b.bx - b.ax, b.by - b.ay); }
 function beamCost(b) { return MATS[b.m].base + Math.round(beamLen(b) * MATS[b.m].cpm); }
 function rebuildDerived() {
-jx.length = 0; jy.length = 0; jAn.length = 0; bJA.length = 0; bJB.length = 0; jKey = {};
+jx.length = 0; jy.length = 0; jAn.length = 0; jPn.length = 0; bJA.length = 0; bJB.length = 0; jKey = {};
 for (let i = 0; i < level.an.length; i++) addJ(level.an[i][0], level.an[i][1], true);
+for (let i = 0; i < level.pon.length; i++) jPn[addJ(level.pon[i][0], level.pon[i][1], false)] = 1;
 designCost = 0;
 for (let m = 0; m < 5; m++) matCount[m] = 0;
 for (let k = 0; k < beams.length; k++) {
@@ -53969,8 +54112,9 @@ beams = []; pistonAuto = true;
 const o = loadJSON(designKey(idx));
 if (!o || typeof o !== 'object' || !Array.isArray(o.b)) return;
 const seen = {};
-let nj = L.an.length;
+let nj = L.an.length + L.pon.length;
 for (let i = 0; i < L.an.length; i++) seen[keyOf(L.an[i][0], L.an[i][1])] = 1;
+for (let i = 0; i < L.pon.length; i++) seen[keyOf(L.pon[i][0], L.pon[i][1])] = 1;
 for (let i = 0; i < o.b.length && beams.length < MAXB; i++) {
 const e = o.b[i];
 if (!Array.isArray(e) || e.length < 5) continue;
@@ -54013,9 +54157,31 @@ function groupLen(e) {
 if (e[0] === 'train') { const w = clamp(e[2] | 0, 0, 4); return VT.loco.len + w * (VT.wagon.len + 1.3); }
 return VT[e[0]] ? VT[e[0]].len : VT.car.len;
 }
+function markDriven() {
+for (let j = 0; j < nJ; j++) jDrv[j] = 0;
+if (!hasPistons) return;
+for (let k = 0; k < nB; k++) if (bMat[k] === M_PISTON) { if (pW[bA[k]] > 0) jDrv[bA[k]] = 1; if (pW[bB[k]] > 0) jDrv[bB[k]] = 1; }
+let more = true;
+while (more) {
+more = false;
+for (let k = 0; k < nB; k++) {
+const a = bA[k], b = bB[k];
+if (jDrv[a] === jDrv[b]) continue;
+if (!jDrv[a] && pW[a] > 0) { jDrv[a] = 1; more = true; } else if (!jDrv[b] && pW[b] > 0) { jDrv[b] = 1; more = true; }
+}
+}
+}
+function onCorner(x, y) {
+for (let q = 0; q < nts; q++) {
+const o = q * 7;
+if (ts[o + 5] < 0.7) continue;
+if ((ts[o] === x && ts[o + 1] === y) || (ts[o + 2] === x && ts[o + 3] === y)) return 1;
+}
+return 0;
+}
 function placeP(i, x, y, mass, rad, tyreK) {
 pX[i] = x; pY[i] = y; pSX[i] = x; pSY[i] = y; pOX[i] = x; pOY[i] = y; pVX[i] = 0; pVY[i] = 0;
-pW[i] = 1 / mass; pRad[i] = rad; pCN[i] = 0; pCS[i] = -1;
+pW[i] = 1 / mass; pPon[i] = 0; pRest[i] = 0; pRad[i] = rad; pCN[i] = 0; pCS[i] = -1;
 pTire[i] = tyreK > 0 ? 1 / (tyreK * SH * SH) : 0;   // XPBD compliance / h^2
 }
 function link(a, b) {
@@ -54024,7 +54190,8 @@ lA[nL] = a; lB[nL] = b; lLen[nL] = Math.hypot(pX[b] - pX[a], pY[b] - pY[a]); nL+
 }
 function prepSim() {
 nJ = jx.length; np = nJ;
-for (let j = 0; j < nJ; j++) { placeP(j, jx[j], jy[j], 1, 0); JMASS[j] = 0.03; }
+nPon = 0;
+for (let j = 0; j < nJ; j++) { placeP(j, jx[j], jy[j], 1, 0); JMASS[j] = 0.03; if (jPn[j]) { JMASS[j] += PON_M; pPon[j] = 1; pPX[j] = jx[j]; pPY[j] = jy[j]; nPon++; } }
 nB = beams.length; nRoad = 0; hasPistons = false;
 for (let k = 0; k < nB; k++) {
 const b = beams[k], a = bJA[k], c = bJB[k], len = beamLen(b), M = MATS[b.m];
@@ -54034,7 +54201,7 @@ JMASS[a] += M.mpm * len / 2; JMASS[c] += M.mpm * len / 2;
 if (b.m === M_ROAD) ROADS[nRoad++] = k;
 if (b.m === M_PISTON) hasPistons = true;
 }
-for (let j = 0; j < nJ; j++) pW[j] = jAn[j] ? 0 : 1 / JMASS[j];
+for (let j = 0; j < nJ; j++) { pW[j] = jAn[j] ? 0 : 1 / JMASS[j]; if (!jAn[j] && !jPn[j]) pRest[j] = onCorner(jx[j], jy[j]); }
 nVeh = 0; nGroups = 0; nL = 0;
 const list = vehList();
 let total = 0;
@@ -54065,17 +54232,29 @@ nGroups++;
 for (let v = nVeh; v < MAXV; v++) VEH[v].on = false;
 for (let i = 0; i < BOATS.length; i++) {
 const B = BOATS[i], d = level.boats[i];
-B.on = !!d; B.active = false; B.passed = false; B.blocked = false; B.horn = false; B.z = BOAT_Z0;
+B.on = !!d; B.active = false; B.passed = false; B.blocked = false; B.horn = false; B.z = BOAT_Z0; B.lift = false; B.wait = false; B.held = false;
 if (d) { B.delay = d[0]; B.top = d[1]; B.cx = d[2]; B.hw = d[3]; }
+}
+markDriven();
+for (let i = 0; i < BOATS.length; i++) {
+const B = BOATS[i];
+if (!B.on || !hasPistons) continue;
+const x0 = B.cx - B.hw, x1 = B.cx + B.hw;
+for (let k = 0; k < nB && !B.lift; k++) {
+if (!jDrv[bA[k]] && !jDrv[bB[k]]) continue;
+const ax = jx[bA[k]], bx = jx[bB[k]];
+if ((ax < bx ? bx : ax) > x0 && (ax < bx ? ax : bx) < x1) B.lift = true;
+}
 }
 let last = 0;
 for (let g = 0; g < list.length; g++) last = Math.max(last, +list[g][1] || 0);
+for (let i = 0; i < level.boats.length; i++) last = Math.max(last, +level.boats[i][0] || 0);   // a work boat may come after the traffic
 maxTestT = last + 42 + level.S * 0.8 + (level.boats.length ? 12 : 0);
 }
 function resetTestState() {
 testT = 0; acc = 0; alpha = 1; winT = 0; peakStress = 0; maxRatioNow = 0; maxBeam = -1; brokenCount = 0;
 firstBreak.on = false; failInfo.on = false; failInfo.t = 0; stuckWarn = false;
-pistonPhase = 0; pistonTarget = 0; pistonManual = false; pistonSoundT = 0; pistonsDown = true; pistonIdleT = 0;
+pistonPhase = 0; pistonTarget = 0; pistonManual = false; pistonSoundT = 0; pistonsDown = true; pistonIdleT = 0; autoHeld = false;
 shake = 0; flash = 0; creakT = 0;
 clearDebris(); clearParticles();
 }
@@ -54118,8 +54297,8 @@ function pistonsUpdate() {
 if (!hasPistons) return;
 if (pistonAuto && !pistonManual) {
 let want = 0;
-for (let i = 0; i < BOATS.length; i++) { const B = BOATS[i]; if (B.on && B.active && !B.passed && B.z + BOAT_LEN / 2 > -36) want = 1; }
-if (want && pistonTarget === 0 && vehicleOnSpan()) want = 0;
+for (let i = 0; i < BOATS.length; i++) { const B = BOATS[i]; B.wait = B.on && B.active && !B.passed && B.lift && B.z + BOAT_LEN / 2 > -36; if (B.wait) want = 1; }
+if (want && pistonTarget === 0 && vehicleOnSpan()) { want = 0; autoHeld = true; for (let i = 0; i < BOATS.length; i++) if (BOATS[i].wait) BOATS[i].held = true; }
 pistonTarget = want;
 }
 const d = PISTON_RATE * STEP;
@@ -54208,6 +54387,7 @@ if (GSTUCK[g] > 3.5) stuckWarn = true;
 if (GSTUCK[g] > 8) failTest('The ' + V.T.name.toLowerCase() + ' got stuck', GF[g], pY[V.p0 + 1]);
 if (GF[g] < -90) failTest('The ' + V.T.name.toLowerCase() + ' rolled away', GF[g], 0);
 }
+if (nPon) for (let j = 0; j < nJ; j++) if (pPon[j] && pPY[j] - pY[j] > PON_FREE) failTest('A float was swamped', pX[j], pY[j]);
 for (let v = 0; v < nVeh; v++) {
 const V = VEH[v];
 if (!V.on || V.sunk) continue;
@@ -54244,9 +54424,18 @@ failInfo.why = firstBreak.on ? 'A ' + MATS[firstBreak.mat].name.toLowerCase() + 
 failInfo.x = firstBreak.on ? firstBreak.x : x; failInfo.y = firstBreak.on ? firstBreak.y : y;
 if (!demo) {
 failCount++;
-if (firstBreak.on) lastTip = 'The red marker shows the first break. Brace that spot with triangles or a stronger material.';
+if (firstBreak.on && firstBreak.lift) lastTip = 'The leaf tore while the pistons moved it. Use stronger beams near the piston and keep the leaf light.';
+else if (firstBreak.on) lastTip = 'The red marker shows the first break. Brace that spot with triangles or a stronger material.';
 else if (what.indexOf('stuck') >= 0) lastTip = 'Vehicles need a smooth road deck from cliff to cliff with no steep steps.';
-else if (what.indexOf('barge') >= 0) lastTip = 'Keep the boat lane (red box) clear, or lift the deck with pistons before the barge arrives.';
+else if (what.indexOf('float') >= 0) lastTip = 'A float was pushed under. Spread the load over more floats and keep heavy steel off them.';
+else if (what.indexOf('barge') >= 0) {
+let B = null;
+for (let i = 0; i < BOATS.length; i++) if (BOATS[i].blocked) B = BOATS[i];
+if (!level.allow[M_PISTON] || (B && B.top <= 0)) lastTip = 'Keep the boat lane (red box) clear. Stiffen the deck over the lane so it sags less.';
+else if (!hasPistons || (B && !B.lift)) lastTip = 'Keep the boat lane (red box) clear, or lift the deck with pistons before the barge arrives.';
+else if (B && B.held && pistonAuto && !pistonManual) lastTip = touchMode ? 'AUTO will not lift with a vehicle on the leaf. Tap RAISE to lift it before traffic rolls on.' : 'AUTO will not lift with a vehicle on the leaf. Press H to lift it before traffic rolls on.';
+else lastTip = 'Keep the boat lane (red box) clear, or lift the deck before the barge arrives. ' + (touchMode ? 'RAISE lifts it by hand.' : 'H lifts it by hand.');
+}
 else if (what.indexOf('flipped') >= 0) lastTip = 'Avoid sharp bumps and steep slopes in the road.';
 else if (what.indexOf('Time') >= 0) lastTip = hasPistons && pistonTarget > 0 ? 'The deck was still raised. Lower it with H once the barge is through, or set the pistons to AUTO.' : 'Make sure the road reaches the far bank.';
 else lastTip = 'Every vehicle needs a road deck all the way across. Connect road beams from bank to bank.';
@@ -54551,12 +54740,27 @@ DUM.position.set(JRX[j], JRY[j], 0); DUM.rotation.set(0, 0, 0); DUM.scale.set(1,
 jointMesh.setMatrixAt(n, DUM.matrix);
 if (!live && hasPend && jx[j] === pendX && jy[j] === pendY) TC.setRGB(0.4 + 0.6 * pulse, 1, 1);
 else if (jAn[j]) TC.setHex(0xffc93c);
+else if (jPn[j]) TC.setHex(0xb9a6ff);
 else TC.setHex(0xd8dee8);
 jointMesh.setColorAt(n, TC);
 n++;
 }
 jointMesh.count = n;
 jointMesh.instanceMatrix.needsUpdate = true; jointMesh.instanceColor.needsUpdate = true;
+if (ponHull) {
+let pn = 0;
+for (let j = 0; j < nJ && pn < PON_MAXI; j++) {
+if (!jPn[j]) continue;
+DUM.position.set(JRX[j], JRY[j] - 0.17, 0); DUM.rotation.set(0, 0, 0); DUM.scale.set(1, 1, 1); DUM.updateMatrix();
+ponHull.setMatrixAt(pn, DUM.matrix); ponTrim.setMatrixAt(pn, DUM.matrix);
+const u = live ? clamp(((pPY[j] - JRY[j]) / PON_FREE - 0.6) / 0.4, 0, 1) : 0;
+TC.setHex(0x39424f); TC.r = lerp(TC.r, 1, u); TC.g = lerp(TC.g, 0.365, u); TC.b = lerp(TC.b, 0.365, u);
+ponHull.setColorAt(pn, TC);
+pn++;
+}
+ponHull.count = pn; ponTrim.count = pn;
+ponHull.instanceMatrix.needsUpdate = true; ponTrim.instanceMatrix.needsUpdate = true; ponHull.instanceColor.needsUpdate = true;
+}
 let mi = 0, ri = 0;
 const deck = level.rail ? railMesh : deckMesh, other = level.rail ? deckMesh : railMesh;
 other.count = 0;
@@ -54715,7 +54919,7 @@ const list = vehList();
 let s;
 if (list.length === 1) s = 'Get the ' + (list[0][0] === 'train' ? 'train' : VT[list[0][0]].name.toLowerCase()) + ' to the flag';
 else s = 'Get all ' + list.length + ' vehicles to the flag';
-if (level.boats.length) s += ' and let the barge through';
+if (level.boats.length) s += level.boats.length > 1 ? ' and let both barges through' : ' and let the barge through';
 return s;
 }
 function chShort(ch) {
@@ -54749,24 +54953,49 @@ return touchMode ? 'Now tap the marked point to place the beam.' : 'Now click th
 }
 if (hasPend) return touchMode ? 'Tap inside the circle to place. Tap the start joint again to stop.' : 'Click inside the circle to place. Esc or click the start joint to stop.';
 if (lastTip) return lastTip;
-if (level.hint) return level.hint;
+if (beams.length && !floatUsed()) return 'Violet joints sit on floats. Build down to them.';
+if (level.hint) return touchMode && level.hintT ? level.hintT : level.hint;
 return touchMode ? 'Tap a joint to start a beam, then tap where it ends.' : 'Click a joint to start a beam, then click where it ends.';
+}
+function floatUsed() {
+const P = level.pon;
+if (!P.length) return true;
+for (let k = 0; k < beams.length; k++) {
+const b = beams[k];
+for (let i = 0; i < P.length; i++) if ((b.ax === P[i][0] && b.ay === P[i][1]) || (b.bx === P[i][0] && b.by === P[i][1])) return true;
+}
+return false;
 }
 function testHint() {
 if (stuckWarn) return 'A vehicle is stuck. The test ends soon if it cannot move.';
 for (let i = 0; i < BOATS.length; i++) {
 const B = BOATS[i];
-if (hasPistons && B.on && B.active && !B.passed && (!pistonAuto || pistonManual) && pistonTarget === 0 && B.z > -50) return touchMode ? 'Barge coming! Tap RAISE to lift the deck.' : 'Barge coming! Press H to raise the deck.';
+if (hasPistons && B.on && B.active && !B.passed && B.lift && (!pistonAuto || pistonManual) && pistonTarget === 0 && B.z > -50) return touchMode ? 'Barge coming! Tap RAISE to lift the deck.' : 'Barge coming! Press H to raise the deck.';
 }
 if (hasPistons && pistonManual && pistonTarget > 0) {
 let due = false;
-for (let i = 0; i < BOATS.length; i++) if (BOATS[i].on && !BOATS[i].passed) due = true;
+for (let i = 0; i < BOATS.length; i++) if (BOATS[i].on && !BOATS[i].passed && BOATS[i].lift) due = true;
 if (!due) return touchMode ? 'Traffic is waiting. Tap LOWER to bring the deck down.' : 'Traffic is waiting. Press H to lower the deck.';
 }
 if (levelIdx === 0 || failCount === 0 && levelIdx < 3) return 'Green beams are relaxed. Red beams are close to breaking.';
 return touchMode ? 'Drag to look around. Tap STOP to go back to building.' : 'Arrows look around, Q E zoom. Space stops the test.';
 }
 
+function tagClear(x, y, w, h, pass) {
+if (x < 4 || x + w > LW - 4) return false;
+if (pass === 0 && (y < 80 || y + h > LH - 132)) return false;
+if (pass === 1 && (y < 80 || y + h > LH - 74)) return false;
+if (pass > 0 && pass < 3 && pillBox[2] > 0 && x < pillBox[0] + pillBox[2] && x + w > pillBox[0] && y < pillBox[1] + pillBox[3] && y + h > pillBox[1]) return false;
+const L = level;
+for (let i = 0; i < L.boats.length; i++) {
+const bt = L.boats[i];
+let q = toScreen(bt[2] - bt[3], bt[1], ZF);
+const x0 = q.x, y0 = q.y;
+q = toScreen(bt[2] + bt[3], L.yW, ZF);
+if (x + w > x0 && x < q.x && y + h > y0 && y < q.y) return false;
+}
+return true;
+}
 function drawBuildOverlay() {
 const L = level;
 for (let i = 0; i < L.boats.length; i++) {
@@ -54788,6 +55017,36 @@ for (let i = 0; i < L.an.length; i++) {
 const p = toScreen(L.an[i][0], L.an[i][1], ZF);
 ctx.beginPath(); ctx.arc(p.x, p.y, 8 + (beams.length ? 0 : pulse * 3), 0, TAU);
 ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255, 201, 60, ' + (beams.length ? 0.55 : 0.6 + 0.4 * pulse) + ')'; ctx.stroke();
+}
+if (L.pon.length) {
+const used = floatUsed();
+for (let i = 0; i < L.pon.length; i++) {
+const fx = L.pon[i][0], fy = L.pon[i][1];
+let q = toScreen(fx - 0.8, fy - 0.17, ZF);
+const hx0 = q.x, hy0 = q.y;
+q = toScreen(fx + 0.8, fy - 1.17, ZF);
+const hx1 = q.x, hy1 = q.y;
+rr(hx0, hy0, hx1 - hx0, hy1 - hy0, Math.min(8, (hy1 - hy0) * 0.35));
+ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(185, 166, 255, 0.55)'; ctx.stroke();
+q = toScreen(fx - 1.15, fy - PON_FREE, ZF);
+const lx0 = q.x, ly = q.y;
+q = toScreen(fx + 1.15, fy - PON_FREE, ZF);
+ctx.setLineDash(DASH); ctx.strokeStyle = 'rgba(255, 110, 110, 0.75)'; ctx.lineWidth = 1.5;
+ctx.beginPath(); ctx.moveTo(lx0, ly); ctx.lineTo(q.x, ly); ctx.stroke(); ctx.setLineDash(NODASH);
+q = toScreen(fx, fy, ZF);
+ctx.beginPath(); ctx.arc(q.x, q.y, 8 + (used ? 0 : pulse * 3), 0, TAU);
+ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(185, 166, 255, ' + (used ? 0.6 : 0.6 + 0.4 * pulse) + ')'; ctx.stroke();
+}
+ctx.font = fnt(10, FONT_M, '700');
+const tw = ctx.measureText('SINK LIMIT').width, nc = L.pon.length * 2;
+let tagX = 0, tagY = 0, tagR = true, found = false;
+for (let i = 0; i < nc * 4 && !found; i++) {
+const k = i % nc, f = L.pon[k >> 1], right = (k & 1) === 0, q = toScreen(f[0] + (right ? 1.15 : -1.15), f[1] - PON_FREE, ZF);
+tagX = right ? q.x + 6 : q.x - 6; tagY = q.y; tagR = right;
+found = tagClear(right ? tagX : tagX - tw, tagY - 7, tw, 14, Math.floor(i / nc));
+}
+if (!found) { const q = toScreen(L.pon[0][0] + 1.15, L.pon[0][1] - PON_FREE, ZF); tagX = q.x + 6; tagY = q.y; tagR = true; }
+text('SINK LIMIT', tagX, tagY, 10, FONT_M, '#FF9A9A', tagR ? 'left' : 'right', 0, '700');
 }
 const gi = guideNext();
 if (gi >= 0 && L.guide) {
@@ -54849,7 +55108,7 @@ return 'Not allowed';
 
 let titleGrad = null, titleGradW = 0;
 const TITLE_GO = ['Press Space to start', 'Press Space for level select', 'Press Space for the Sandbox'], TITLE_TAP = ['Tap to start', 'Tap for level select', 'Tap for the Sandbox'];
-const TITLE_ITEMS = ['play', 'levels', 'sandbox'], SEL_ROWS = [8, 8, 7, 7], OVER_IDS = ['next', 'retry', 'levels'], OVER_IDS_SB = ['retry', 'levels'];
+const TITLE_ITEMS = ['play', 'levels', 'sandbox'], SEL_ROWS = [8, 8, 7, 7, 10], OVER_IDS = ['next', 'retry', 'levels'], OVER_IDS_SB = ['retry', 'levels'];
 const PAUSE_IDS = ['restartLvl', 'clear', 'levels', 'title'], PAUSE_NAMES = ['Restart', 'Clear design', 'Levels', 'Title'], PAUSE_KEYS = ['R', 'C', 'L', 'T'];
 function titleItems() { return TITLE_ITEMS; }
 function drawTitle() {
@@ -54879,6 +55138,7 @@ if (best !== null && best !== undefined) text('Best: ' + best, x + 220, y0 + 410
 if (Math.floor(animT * 2) % 2 === 0) text((touchMode ? TITLE_TAP : TITLE_GO)[titleSel] || '', x, y0 + 450, 19, FONT_B, UI.hi, 'left', 400, '800');
 if (!touchMode) text('Up / Down to choose, Enter to pick', x, y0 + 478, 13, FONT_B, UI.dim, 'left', 400);
 }
+const SEL_Y0 = 72, SEL_PITCH = 66, SEL_H = 60, TILE_P = 71, TILE_W = 66;
 function selRows() { return SEL_ROWS; }
 function drawSelect() {
 const ox = Math.max(0, (LW - 960) / 2), oy = Math.max(0, (LH - 600) / 2);
@@ -54888,40 +55148,41 @@ text('CHOOSE A CROSSING', ox + 40, oy + 38, 20, FONT_D, UI.head, 'left', 420);
 text('\u2605 ' + totalStars() + ' / ' + LEVELS.length * 3, ox + 880, oy + 38, 18, FONT_M, UI.hi, 'right', 200, '700');
 pauseBtn();
 const rows = selRows(), tot = totalStars();
-for (let r = 0; r < 4; r++) {
-const y = oy + 74 + r * 84, R = REGIONS[r], open = regionOpen(r);
-panelBox(ox + 20, y, 198, 76, 12);
-text(R.name, ox + 32, y + 22, 15, FONT_D, open ? UI.head : UI.dim, 'left', 178);
-text(R.sub, ox + 32, y + 44, 12, FONT_B, UI.body, 'left', 178, '600');
+for (let r = 0; r < REGIONS.length; r++) {
+const y = oy + SEL_Y0 + r * SEL_PITCH, R = REGIONS[r], open = regionOpen(r);
+panelBox(ox + 20, y, 198, SEL_H, 12);
+text(R.name, ox + 32, y + 18, 14, FONT_D, open ? UI.head : UI.dim, 'left', 178);
+text(R.sub, ox + 32, y + 36, 12, FONT_B, UI.body, 'left', 178, '600');
 let got = 0;
 for (let i = 0; i < rows[r]; i++) got += starsOf(R.first + i);
-text(open ? '\u2605 ' + got + ' / ' + rows[r] * 3 : 'Needs \u2605 ' + R.req + ' (you have ' + tot + ')', ox + 32, y + 62, 11, FONT_M, open ? UI.hi : UI.danger, 'left', 178, '700');
+text(open ? '\u2605 ' + got + ' / ' + rows[r] * 3 : 'Needs \u2605 ' + R.req + ' (you have ' + tot + ')', ox + 32, y + 52, 11, FONT_M, open ? UI.hi : UI.danger, 'left', 178, '700');
 for (let i = 0; i < rows[r]; i++) {
-const idx = R.first + i, tx = ox + 226 + i * 89, lo = levelOpen(idx), foc = selIdx === idx;
-addBtn('tile', idx, tx, y, 84, 76);
-const hov = hovering(tx, y, 84, 76);
-rr(tx, y, 84, 76, 12);
+const idx = R.first + i, tx = ox + 226 + i * TILE_P, lo = levelOpen(idx), foc = selIdx === idx;
+addBtn('tile', idx, tx, y, TILE_W, SEL_H);
+const hov = hovering(tx, y, TILE_W, SEL_H);
+rr(tx, y, TILE_W, SEL_H, 11);
 ctx.fillStyle = foc ? 'rgba(92, 225, 255, 0.18)' : hov ? UI.btnHi : lo ? UI.btn : 'rgba(22, 28, 44, 0.85)'; ctx.fill();
 ctx.lineWidth = foc ? 2.5 : 1.5; ctx.strokeStyle = foc ? UI.cyan : 'rgba(255, 255, 255, 0.12)'; ctx.stroke();
-text(levelTag(idx), tx + 42, y + 20, 15, FONT_D, lo ? UI.head : UI.dim, 'center', 76);
+text(levelTag(idx), tx + TILE_W / 2, y + 16, 14, FONT_D, lo ? UI.head : UI.dim, 'center', TILE_W - 6);
 if (lo) {
 const v = progress.s[idx] | 0;
-for (let s = 0; s < 3; s++) starIcon(tx + 22 + s * 20, y + 48, 7.5, (v >> s) & 1, UI.hi);
-if (!(v & 1)) text('NEW', tx + 42, y + 66, 10, FONT_M, UI.cyan, 'center', 70, '700');
+for (let s = 0; s < 3; s++) starIcon(tx + 15 + s * 18, y + 36, 6.5, (v >> s) & 1, UI.hi);
+if (!(v & 1)) text('NEW', tx + TILE_W / 2, y + 52, 9, FONT_M, UI.cyan, 'center', TILE_W - 8, '700');
 } else {
-ctx.fillStyle = UI.dim; rr(tx + 34, y + 44, 16, 13, 3); ctx.fill();
-ctx.lineWidth = 2.2; ctx.strokeStyle = UI.dim; ctx.beginPath(); ctx.arc(tx + 42, y + 44, 5, Math.PI, 0); ctx.stroke();
+ctx.fillStyle = UI.dim; rr(tx + TILE_W / 2 - 8, y + 34, 16, 13, 3); ctx.fill();
+ctx.lineWidth = 2.2; ctx.strokeStyle = UI.dim; ctx.beginPath(); ctx.arc(tx + TILE_W / 2, y + 34, 5, Math.PI, 0); ctx.stroke();
 }
 }
 }
-const y = oy + 74 + 4 * 84 + 2;
+const y = oy + SEL_Y0 + REGIONS.length * SEL_PITCH + 2;
 panelBox(ox + 20, y, 920, 104, 14);
 if (selIdx < LEVELS.length) {
 const L = LEVELS[selIdx], lo = levelOpen(selIdx), R = REGIONS[regionOf(selIdx)];
 text(levelTag(selIdx) + '  ' + L.name, ox + 40, y + 24, 20, FONT_D, UI.head, 'left', 500);
 let vs = '';
 for (let i = 0; i < L.veh.length; i++) vs += (i ? ', ' : '') + (L.veh[i][0] === 'train' ? 'Train (+' + L.veh[i][2] + ' wagons)' : VT[L.veh[i][0]].name);
-if (L.boats.length) vs += ', a barge below';
+if (L.boats.length) vs += L.boats.length > 1 ? ', two barges below' : ', a barge below';
+if (L.pon.length) vs += ', moored floats';
 text(R.name + ' \u2022 ' + vs, ox + 40, y + 50, 13, FONT_B, UI.body, 'left', 520, '600');
 text('Budget ' + fmtMoney(L.budget) + '  \u2022  Challenge: ' + chText(L.ch), ox + 40, y + 74, 13, FONT_B, UI.dim, 'left', 520, '600');
 if (!lo) text(regionOpen(regionOf(selIdx)) ? 'Finish the previous crossing to unlock.' : 'Earn ' + R.req + ' stars to open ' + R.name + '.', ox + 40, y + 94, 12, FONT_B, UI.danger, 'left', 520, '700');
@@ -54987,7 +55248,9 @@ if (levelIdx < 0) button('veh', 0, LW - 170, sy, 160, 32, 'Vehicle: ' + SANDBOX_
 hintPill(buildHint(), y0 - 22, LW - 190, levelIdx >= 0 && designCost > L.budget ? UI.danger : (lastTip && !hasPend ? UI.hi : UI.body));
 }
 let pillS = '', pillA = '', pillB = '';
+const pillBox = [0, 0, 0, 0];   // last hint pill drawn (x, y, w, h; w 0 = none), so build tags can keep clear of it
 function hintPill(s, y, maxRight, col) {
+pillBox[2] = 0;
 if (!s) return;
 ctx.font = fnt(14, FONT_B, '700');
 if (ctx.measureText(s).width > maxRight - 42) {
@@ -54998,6 +55261,7 @@ pillS = s; pillA = cut > 0 ? s.slice(0, cut) : s; pillB = cut > 0 ? s.slice(cut 
 }
 if (pillB) {
 const w2 = Math.min(maxRight - 10, Math.max(ctx.measureText(pillA).width, ctx.measureText(pillB).width) + 32);
+pillBox[0] = 10; pillBox[1] = y - 33; pillBox[2] = w2; pillBox[3] = 48;
 rr(10, y - 33, w2, 48, 15); ctx.fillStyle = 'rgba(10, 14, 26, 0.82)'; ctx.fill();
 ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'; ctx.stroke();
 text(pillA, 26, y - 18, 14, FONT_B, col, 'left', w2 - 30, '700');
@@ -55006,10 +55270,12 @@ return;
 }
 }
 const w = Math.min(maxRight - 10, ctx.measureText(s).width + 32);
+pillBox[0] = 10; pillBox[1] = y - 15; pillBox[2] = w; pillBox[3] = 30;
 rr(10, y - 15, w, 30, 15); ctx.fillStyle = 'rgba(10, 14, 26, 0.82)'; ctx.fill();
 ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'; ctx.stroke();
 text(s, 26, y, 14, FONT_B, col, 'left', w - 30, '700');
 }
+const BARGE_NAMES = ['Barge 1/2', 'Barge 2/2'];
 function drawTest() {
 const w = 440, x = (LW - w) / 2;
 panelBox(x, 10, w, 56, 14);
@@ -55018,14 +55284,16 @@ text(fmtTime(testT), x + w - 16, 26, 15, FONT_M, UI.head, 'right', 0, '700');
 let done = 0;
 for (let g = 0; g < nGroups; g++) if (GDONE[g]) done++;
 text('Across ' + done + ' / ' + nGroups, x + 16, 48, 16, FONT_B, done === nGroups && nGroups ? UI.ok : UI.head, 'left', 160, '800');
-for (let i = 0; i < BOATS.length; i++) {
-const B = BOATS[i];
-if (!B.on) continue;
+let nb = -1;
+for (let i = 0; i < BOATS.length; i++) if (BOATS[i].on && !BOATS[i].passed) { nb = i; break; }
+if (nb < 0) for (let i = BOATS.length - 1; i >= 0; i--) if (BOATS[i].on) { nb = i; break; }
+if (nb >= 0) {
+const B = BOATS[nb], two = level.boats.length > 1, nm = two ? BARGE_NAMES[nb] : 'Barge';
 let s;
-if (B.passed) s = 'Barge through';
-else if (B.blocked) s = 'Barge blocked!';
-else if (!B.active) s = 'Barge in ' + Math.ceil(B.delay - testT + (-3.3 - BOAT_LEN / 2 - BOAT_Z0) / BOAT_SPD) + ' s';
-else { const eta = (-3.3 - BOAT_LEN / 2 - B.z) / BOAT_SPD; s = eta > 0 ? 'Barge in ' + Math.ceil(eta) + ' s' : 'Barge passing'; }
+if (B.passed) s = two ? 'Barges through' : 'Barge through';
+else if (B.blocked) s = nm + ' blocked!';
+else if (!B.active) s = nm + ' in ' + Math.ceil(B.delay - testT + (-3.3 - BOAT_LEN / 2 - BOAT_Z0) / BOAT_SPD) + ' s';
+else { const eta = (-3.3 - BOAT_LEN / 2 - B.z) / BOAT_SPD; s = eta > 0 ? nm + ' in ' + Math.ceil(eta) + ' s' : nm + ' passing'; }
 text(s, x + w - 16, 48, 13, FONT_B, B.blocked ? UI.danger : B.passed ? UI.ok : UI.cyan, 'right', 180, '700');
 }
 const sx = LW - 254, sw = 196;
@@ -55039,9 +55307,10 @@ ctx.fillStyle = UI.head; ctx.fillRect(sx + 14 + (sw - 28) * clamp(peakStress, 0,
 pauseBtn();
 const y0 = LH - 70;
 button('stop', 0, LW - 170, y0, 160, 60, 'STOP', touchMode ? 'Tap' : 'Space', 8);
-button('slow', 0, LW - 296, y0, 120, 60, 'SLOW-MO', 'T', slowMo ? 1 : 0);
-if (hasPistons) button('lift', 0, LW - 422, y0, 120, 60, pistonTarget ? 'LOWER' : 'RAISE', 'H', pistonTarget ? 1 : 0);
-hintPill(testHint(), y0 + 30, LW - (hasPistons ? 440 : 314), stuckWarn ? UI.danger : UI.body);
+button('slow', 0, LW - 296, y0, 120, 60, 'SLOW-MO', touchMode ? '' : 'T', slowMo ? 1 : 0);
+button('fast', 0, LW - 402, y0, 100, 60, 'FAST', touchMode ? '' : 'F', fastFwd ? 1 : 0);
+if (hasPistons) button('lift', 0, LW - 528, y0, 120, 60, pistonTarget ? 'LOWER' : 'RAISE', touchMode ? '' : 'H', pistonTarget ? 1 : 0);
+hintPill(testHint(), y0 + 30, LW - (hasPistons ? 546 : 420), stuckWarn ? UI.danger : UI.body);
 if (failInfo.on) {
 const p = toScreen(failInfo.x, failInfo.y, 0), pulse = 0.5 + 0.5 * Math.sin(animT * 8);
 ctx.beginPath(); ctx.arc(p.x, p.y, 16 + pulse * 10, 0, TAU); ctx.lineWidth = 3; ctx.strokeStyle = UI.danger; ctx.stroke();
@@ -55211,7 +55480,7 @@ function enterLevel(idx) {
 if (idx >= 0 && !levelOpen(idx)) idx = firstUnfinished();
 flushDesign();
 audioStop();
-mode = 'playing'; paused = false; results = null; demo = false; slowMo = false;
+mode = 'playing'; paused = false; results = null; demo = false; slowMo = false; fastFwd = false;
 lastTip = ''; failCount = 0; toastT = 0; budgetFlash = 0;
 clearConfetti();
 setupLevel(idx);
@@ -55286,7 +55555,8 @@ return;
 }
 if (sub === 'test') {
 if (id === 'stop') { if (failInfo.on) backToBuildAfterFail(); else stopTest(); }
-else if (id === 'slow') { slowMo = !slowMo; sfx('slow', slowMo); }
+else if (id === 'slow') toggleSlow();
+else if (id === 'fast') toggleFast();
 else if (id === 'lift') setPistons(pistonTarget === 0);
 return;
 }
@@ -55301,6 +55571,8 @@ else if (id === 'fit') { fitCamera(); sfx('ui'); }
 else if (id === 'pmode') togglePistonMode();
 else if (id === 'veh') cycleVehicle();
 }
+function toggleSlow() { slowMo = !slowMo; if (slowMo) fastFwd = false; sfx('slow', slowMo); }
+function toggleFast() { fastFwd = !fastFwd; if (fastFwd) slowMo = false; sfx('slow', !fastFwd); }
 function togglePistonMode() {
 if (!level.allow[M_PISTON]) return;
 pistonAuto = !pistonAuto; designDirty = true; saveTimer = 0.5;
@@ -55333,7 +55605,7 @@ else { toast(codeText(r, curMat), UI.danger); sfx('bad'); }
 }
 
 function updateTest(dt) {
-const k = dt * (slowMo && mode === 'playing' ? 0.3 : 1) * (failInfo.on ? 0.5 : 1);
+const k = dt * (mode === 'playing' ? (slowMo ? 0.3 : fastFwd && !failInfo.on && winT === 0 ? FAST_K : 1) : 1) * (failInfo.on ? 0.5 : 1);
 acc += k;
 let steps = 0;
 while (acc >= STEP && steps < MAX_STEPS) { physStep(); acc -= STEP; steps++; }
@@ -55387,13 +55659,14 @@ clampPan();
 function moveSel(dx, dy) {
 const rows = selRows();
 let r, col;
-if (selIdx >= LEVELS.length) { r = 4; col = 0; } else { r = regionOf(selIdx); col = selIdx - REGIONS[r].first; }
+const NR = REGIONS.length;   // row NR is the Sandbox button under the last region
+if (selIdx >= LEVELS.length) { r = NR; col = 0; } else { r = regionOf(selIdx); col = selIdx - REGIONS[r].first; }
 if (dx) {
-if (r === 4) return;
+if (r === NR) return;
 selIdx = clamp(selIdx + dx, 0, LEVELS.length - 1);
 } else {
-r = clamp(r - dy, 0, 4);
-selIdx = r === 4 ? LEVELS.length : REGIONS[r].first + Math.min(col, rows[r] - 1);
+r = clamp(r - dy, 0, NR);
+selIdx = r === NR ? LEVELS.length : REGIONS[r].first + Math.min(col, rows[r] - 1);
 }
 selEnvT = 0.25; sfx('ui');
 }
@@ -55455,7 +55728,8 @@ return;
 if (sub === 'test') {
 if (USED[c]) e.preventDefault();
 if (spc) { if (!e.repeat) { if (failInfo.on) { if (failInfo.t > 0.5) backToBuildAfterFail(); } else stopTest(); } return; }
-if (c === 'KeyT') { if (!e.repeat) { slowMo = !slowMo; sfx('slow', slowMo); } return; }
+if (c === 'KeyT') { if (!e.repeat) toggleSlow(); return; }
+if (c === 'KeyF') { if (!e.repeat) toggleFast(); return; }
 if (c === 'KeyH') { if (!e.repeat) { if (hasPistons) setPistons(pistonTarget === 0); else toast('No pistons in this design', UI.body, 1.4); } return; }
 if (c === 'KeyQ') { zoomBy(1 / 0.9); return; }
 if (c === 'KeyE') { zoomBy(0.9); return; }
@@ -55481,7 +55755,7 @@ if (dg >= 1 && dg <= 5) { selectMat(dg - 1); return; }
 if (c === 'KeyX') toggleDelete();
 else if (c === 'KeyM') pressButton('mir', 0);
 else if (c === 'KeyZ' || c === 'Backspace') doUndo();
-else if (c === 'KeyH') { if (level.allow[M_PISTON]) togglePistonMode(); else toast('Pistons unlock later in Saltgate Harbour', UI.body, 1.8); }
+else if (c === 'KeyH') { if (level.allow[M_PISTON]) togglePistonMode(); else toast(regionOf(levelIdx) < 2 ? 'Pistons unlock later in Saltgate Harbour' : 'No pistons on this crossing', UI.body, 1.8); }
 else if (c === 'KeyT') toast('Slow motion works during a test: press T while it runs', UI.body, 2);
 else if (c === 'KeyV') cycleVehicle();
 else if (c === 'KeyF') fitCamera();
@@ -55741,7 +56015,7 @@ controls: [
 ['Click / Enter', 'Place beam'],
 ['1-5 / X / M', 'Material / delete / mirror'],
 ['Z / Backspace', 'Undo'],
-['Space / T', 'Test / slow-mo'],
+['Space / T / F', 'Test / slow-mo / fast'],
 ['Arrows / Q E / Esc', 'Pan, zoom / pause'],
 ['WASD or Arrows / H', 'Build cursor / pistons'],
 ],

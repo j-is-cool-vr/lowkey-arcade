@@ -177,6 +177,7 @@
     backdrop-filter: blur(4px);
   }
   .sticker-net { left: auto; right: 10px; display: inline-flex; align-items: center; gap: 6px; }
+  .sticker-beta { top: auto; bottom: 10px; color: #FFC93C; border-color: rgba(255, 201, 60, .45); }
   .sticker-net::before, .net-dot { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #4BE3A0; box-shadow: 0 0 0 3px rgba(75, 227, 160, .18); }
   .card-body { display: grid; gap: 6px; padding: 12px 14px 14px; }
   .card h3 { margin: 0; font: 700 18px/1.2 var(--font-display); letter-spacing: -0.02em; }
@@ -254,6 +255,8 @@
   .side p { margin: 0; color: var(--fg-soft); }
   .side .net-line { display: flex; align-items: baseline; gap: 10px; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(75, 227, 160, .28); background: rgba(75, 227, 160, .06); font-size: 14.5px; }
   .net-line strong { color: var(--fg); }
+  .side .beta-line { margin: 0; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(255, 201, 60, .32); background: rgba(255, 201, 60, .07); font-size: 14.5px; }
+  .beta-line strong { color: #FFC93C; }
   .side h3 {
     margin: 0 0 10px;
     font: 700 11.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
@@ -531,6 +534,7 @@
       <aside class="side">
         <p id="p-blurb"></p>
         <p class="net-line" id="p-net" hidden><span class="net-dot" aria-hidden="true"></span><span><strong>Online play</strong> <span id="p-net-text"></span></span></p>
+        <p class="beta-line" id="p-beta" hidden><strong>Sneak peek</strong> <span id="p-beta-text"></span></p>
         <div class="best-box">
           <span class="label" id="p-best-label">Your best</span>
           <span class="num" id="p-best">None yet</span>
@@ -553,15 +557,15 @@
 
   <footer>
     <span>lowkey.arcade · all games are originals that run in your browser</span>
-    <span>Scores are saved in this browser only.</span>
+    <span>Scores are saved in this browser only. Visits are counted anonymously (no cookies).</span>
   </footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>window.RECESS = window.RECESS || { games: [] };</script>
 <script src="games-1.js?v=f02729e665"></script>
-<script src="games-2.js?v=af7551dbc0"></script>
-<script src="games-3.js?v=87bf50f2b8"></script>
+<script src="games-2.js?v=55ca8be4f3"></script>
+<script src="games-3.js?v=f54a69fa8c"></script>
 <script src="games-4.js?v=00b5b1423b"></script>
 <script>
 (function () {
@@ -665,6 +669,13 @@ const RUN_LENGTH = {
 };
 const RUN_NOUN = { studio: 'sessions', mimic: 'matches', switchback: 'climbs' };
 const NEW_TOP = ['clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild'];
+// Games posted early as sneak peeks while they are still being built: a Beta sticker on the card and a note beside
+// the game. Take a game out of this list when its full version is posted.
+const BETA = {
+	lanternfall: "An early version that's still being built. Expect missing pieces and the odd bug; updates add more.",
+	clashpoint: "An early version that's still being built. Expect missing pieces and the odd bug; updates add more.",
+};
+function isBeta(g) { return !!(g && Object.prototype.hasOwnProperty.call(BETA, g.id)); }
 
 const registry = (window.RECESS && Array.isArray(window.RECESS.games)) ? window.RECESS.games : [];
 const games = registry
@@ -847,6 +858,7 @@ games.forEach((g) => {
 	thumb.appendChild(canvas);
 	thumb.appendChild(mk('span', 'sticker', (g.genre || 'Arcade') + (g.is3D ? ' · 3D' : '')));
 	if (isOnline(g)) thumb.appendChild(mk('span', 'sticker sticker-net', 'Online'));
+	if (isBeta(g)) thumb.appendChild(mk('span', 'sticker sticker-beta', 'Beta'));
 
 	const body = mk('div', 'card-body'), meta = mk('div', 'meta'), best = mk('span', 'best-chip');
 	meta.append(mk('span', null, (RUN_LENGTH[g.id] || '2–5 min') + ' ' + (RUN_NOUN[g.id] || 'runs')), best);
@@ -903,7 +915,7 @@ function applyFilter() {
 	const q = search.value.trim().toLowerCase();
 	let shown = 0;
 	games.forEach((g) => {
-		const hay = (g.title + ' ' + (g.blurb || '') + ' ' + (g.genre || '') + (g.is3D ? ' 3d' : '') + (isOnline(g) ? ' online multiplayer' : '')).toLowerCase();
+		const hay = (g.title + ' ' + (g.blurb || '') + ' ' + (g.genre || '') + (g.is3D ? ' 3d' : '') + (isOnline(g) ? ' online multiplayer' : '') + (isBeta(g) ? ' beta sneak peek' : '')).toLowerCase();
 		const ok = (genre === 'All' || g.genre === genre) && (!q || hay.includes(q));
 		cards.get(g.id).el.hidden = !ok;
 		if (ok) shown++;
@@ -987,6 +999,12 @@ function fillSidebar(g) {
 				? 'Up to ' + netMax(g.online.maxPlayers) + ' players on different devices' + (pubOff(g) ? ', with a room code.' : '. Public rooms or a room code.')
 				: 'Not available in this browser.';
 		}
+	}
+
+	const betaLine = $('p-beta');
+	if (betaLine) {
+		betaLine.hidden = !isBeta(g);
+		if (isBeta(g)) $('p-beta-text').textContent = BETA[g.id];
 	}
 
 	const dl = $('p-controls');
@@ -3048,6 +3066,24 @@ const hot = window.claude && window.claude.hot;
 if (hot && typeof hot.snapshot === 'function') {
 	try { hot.snapshot(() => ({ game: current ? current.id : null })); } catch (e) {}
 }
+// Anonymous visit counts (Cloudflare Web Analytics: no cookies, nothing personal). One token per site, so each host
+// shows separately; nothing loads on localhost or in the Claude preview. If a network blocks the script, the site is
+// unaffected and that visit is simply not counted.
+const VISIT_TOKENS = {
+	'j-is-cool-vr.github.io': '168d35a2cd0743e6877e6071d309ad02',
+	'lowkey-arcade.pages.dev': '0cc59389c6c346f1b7bec8737f4db7eb',
+	'lowkey-arcade.netlify.app': 'e0e13e71d27948479643439901b9c7b6',
+	'j-is-cool.neocities.org': 'a03b79bb72574e3cb1702995b53281f3',
+};
+(function countVisit() {
+	const token = VISIT_TOKENS[location.hostname];
+	if (!token || document.querySelector('script[data-cf-beacon]')) return;
+	const s = document.createElement('script');
+	s.type = 'module';
+	s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+	s.setAttribute('data-cf-beacon', JSON.stringify({ token: token }));
+	document.body.appendChild(s);
+})();
 if (hot && typeof hot.ready === 'function') hot.ready(start);
 else start((hot && hot.data) || {});
 })();

@@ -455,12 +455,75 @@
   .player.wide .stage:fullscreen { width: 100%; height: 100%; min-height: 0; max-height: none; }
   .player.wide .stage.pseudo-fs { width: auto; height: auto; min-height: 0; max-height: none; }
   .bar-tools .side-actions { display: flex; gap: 10px; }
+  /* hub-layout v2: wide pages list each control's keys above its description (one side-panel column left the
+     descriptions one word per line next to long key lists). The other side-panel blocks keep their places. */
+  .player.wide .controls { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .player.wide .controls dd + dt { margin-top: 8px; }
 
   @media (max-width: 900px) {
     .player-body { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 480px) {
     .side-actions { grid-template-columns: 1fr; }
+  }
+  /* hub-layout v2: compact game page for phones and short windows. .app-compact is set by applyWide() only while a
+     game is open and (max-width: 700px) or (orientation: landscape) and (max-height: 500px) matches, so nothing here
+     applies at 1024 x 560 and up. The header folds into the game's bar and the stage never runs past the bottom.
+     --pub-h (set on #player by hub-main.js) is the join banner's height plus one row gap, 0px while it is hidden:
+     the stage sizes below take it off, so banner and stage fit on screen together. --vvh = 100dvh (100vh if unknown). */
+  .app.app-compact { padding-block: 8px; gap: 8px; padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+  .app.app-compact > .top { display: none; }
+  .app.app-compact .player { gap: 8px; }
+  .app.app-compact .player-bar .btn { min-height: 36px; padding: 8px 12px; font-size: 14px; }
+  .app.app-compact .player .player-bar h2 { font-size: 18px; }
+  .app.app-compact .side { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
+  .app.app-compact .side > #p-blurb { grid-column: 1 / -1; }
+  /* Wide pages under 1024 px: the one-row bar (about 740 px of buttons and title) may no longer widen the page;
+     the title shrinks with an ellipsis instead (the page scrolled sideways on tablets and phones). */
+  @media (max-width: 1023.98px) { .player.wide { grid-template-columns: minmax(0, 1fr); } }
+  /* Small windows that keep the normal layout (for example 900 x 560): header, bar and gaps put the stage 144 px
+     down, so the height term leaves 152 px instead of 130 px and the stage ends 8 px above the bottom. */
+  @media (max-width: 1023.98px), (max-height: 559.98px) {
+    .player { --vvh: 100vh; }
+    .stage { width: min(100%, calc((var(--vvh, 100vh) - 152px - var(--pub-h, 0px)) * 1.6)); }
+  }
+  @supports (height: 100dvh) { @media (max-width: 1023.98px), (max-height: 559.98px) { .player { --vvh: 100dvh; } } }
+  /* Phones upright (and narrow windows that are not short): All games, title and genre on row 1, Restart,
+     Fullscreen and Sound share row 2 (bar = 36 + 6 + 36 px). The stage starts 8 + 78 + 8 px down, ends 8 px above the bottom. */
+  @media (max-width: 700px) and (orientation: portrait), (max-width: 700px) and (min-height: 500.01px) {
+    .app.app-compact .player .player-bar { flex-wrap: wrap; gap: 6px 8px; min-height: 0; }
+    .app.app-compact .player .player-bar h2 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .app.app-compact .bar-tools { flex: 1 1 100%; margin-left: 0; gap: 8px; }
+    .app.app-compact .bar-tools .side-actions { flex: 2 1 0; gap: 8px; min-width: 0; }
+    .app.app-compact .bar-tools .btn { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+    .app.app-compact .player:not(.wide) .stage:not(.pseudo-fs) { width: min(100%, calc((var(--vvh, 100vh) - 102px - var(--pub-h, 0px)) * 1.6)); }
+    .app.app-compact .player.wide .stage:not(.pseudo-fs) { height: calc(var(--vvh, 100vh) - 102px - var(--pub-h, 0px)); min-height: 0; }
+  }
+  @media (max-width: 700px) and (orientation: portrait) and (pointer: coarse) {
+    .app.app-compact .player:not(.wide) .player-body::before { content: "Turn your screen sideways for a bigger game."; order: 1; text-align: center; color: var(--fg-soft); font-size: 13.5px; }
+    .app.app-compact .player:not(.wide) .side { order: 2; }
+  }
+  /* Short landscape (phones on their side, short windows): 6 px margins. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .app.app-compact { padding-block: 6px; gap: 6px; }
+    .app.app-compact .player { gap: 6px; }
+    /* Wide games: one-row bar (36 px), then a stage that ends 6 px above the bottom (6 + 36 + 6 px above it). */
+    .app.app-compact .player.wide .player-bar { min-height: 36px; gap: 8px; }
+    .app.app-compact .player.wide .stage:not(.pseudo-fs) { height: calc(var(--vvh, 100vh) - 54px - var(--pub-h, 0px)); min-height: 0; }
+    /* Other games: the 16:10 stage takes the full height on the left, the bar becomes a rail (160 to 220 px) on
+       the right, and the side panel (best, controls, play next) follows below both. */
+    .app.app-compact .player:not(.wide) { grid-template-columns: min(calc((var(--vvh, 100vh) - 12px - var(--pub-h, 0px)) * 1.6), calc(100% - 170px)) minmax(0, 220px); grid-template-rows: auto 1fr auto; gap: 6px 10px; justify-content: center; align-items: start; }
+    .app.app-compact .player:not(.wide) .player-body { display: contents; }
+    .app.app-compact .player:not(.wide) .stage:not(.pseudo-fs) { grid-column: 1; grid-row: 1 / 3; width: 100%; margin: 0; }
+    .app.app-compact .player:not(.wide) .player-bar { grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
+    .app.app-compact .player:not(.wide) .player-bar h2 { font-size: 17px; overflow-wrap: anywhere; }
+    .app.app-compact .player:not(.wide) .tag { align-self: flex-start; }
+    .app.app-compact .player:not(.wide) .bar-tools, .app.app-compact .player:not(.wide) .bar-tools .side-actions { margin-left: 0; flex-direction: column; gap: 8px; }
+    /* The join banner spans the full width above stage and rail (in the rail it was 160 px wide, 13 lines, mostly
+       below the fold). It leaves the grid; the player's top padding (--pub-h) makes room for it. */
+    .app.app-compact .player:not(.wide) { position: relative; padding-top: var(--pub-h, 0px); }
+    .app.app-compact .player:not(.wide) .pub-banner { position: absolute; top: 0; left: 0; right: 0; }
+    .app.app-compact .player:not(.wide) .side { grid-column: 1 / -1; grid-row: 3; }
   }
   @media (prefers-reduced-motion: reduce) {
     .btn, .card, .thumb canvas { transition: none; }
@@ -563,17 +626,17 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>window.RECESS = window.RECESS || { games: [] };</script>
-<script src="games-1.js?v=d559b74207"></script>
-<script src="games-2.js?v=9da2caad46"></script>
-<script src="games-3.js?v=f54a69fa8c"></script>
-<script src="games-4.js?v=00b5b1423b"></script>
+<script src="games-1.js?v=cddc80149e"></script>
+<script src="games-2.js?v=183b02b990"></script>
+<script src="games-3.js?v=62c752e650"></script>
+<script src="games-4.js?v=4e0b1d5b73"></script>
 <script>
 (function () {
 'use strict';
 
 // ---------- Catalog ----------
 const ORDER = [
-	'clashpoint', 'lanternfall', 'clearance', 'switchback', 'mimic', 'overtime', 'studio',
+	'starward', 'clashpoint', 'live-wire', 'lanternfall', 'stackline', 'gambit', 'clearance', 'switchback', 'mimic', 'overtime', 'studio',
 	'blockwild',
 	'chassis', 'snowline', 'dead-signal', 'frontline', 'implode',
 	'ripsaw', 'rail-gunner', 'purge-protocol', 'night-maw', 'junk-karts', 'cue-club', 'hoop-heat', 'knock-on',
@@ -591,7 +654,7 @@ const ORDER = [
 	'gem-shift', 'word-rain', 'crypt-crawler',
 ];
 const SHELVES = [
-	{ title: 'New', ids: ['clashpoint', 'lanternfall', 'clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild', 'chassis', 'snowline', 'dead-signal', 'frontline'], cols: 4, feature: 2 },
+	{ title: 'New', ids: ['starward', 'clashpoint', 'live-wire', 'lanternfall', 'stackline', 'gambit', 'clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild', 'chassis', 'snowline', 'dead-signal', 'frontline'], cols: 4, feature: 2 },
 	{ title: 'Recently added', ids: ['implode', 'ripsaw', 'rail-gunner', 'purge-protocol', 'night-maw', 'junk-karts', 'cue-club', 'hoop-heat', 'vault-run', 'trial-burn', 'breach', 'drop-zone', 'scrapfist', 'void-lancer', 'hardpoint', 'swarmbreaker'], cols: 4 },
 	{ title: 'Build & sim', ids: ['assembly', 'fort-forge', 'span', 'rocket-yard', 'coaster-lab', 'reef-resort', 'ore-drift'], cols: 4 },
 	{ title: '3D', ids: ['dead-highway', 'long-shot', 'night-drift', 'deep-hunter', 'grave-rounds', 'cutline', 'iron-bout', 'saltfire', 'fathom-six', 'treadfire', 'mega-stomp', 'storm-probe', 'deep-cast', 'raw-feed', 'scrap-derby', 'canyon-ace', 'skyline-run', 'sky-circuit', 'hardlight', 'cloud-climb'], cols: 4 },
@@ -600,7 +663,11 @@ const SHELVES = [
 	{ title: 'Puzzle & strategy', ids: null, cols: 4 },
 ];
 const RUN_LENGTH = {
-	'clashpoint': '3–6 min',
+	'starward': '5–15 min',
+	'live-wire': '5–15 min',
+	'stackline': '2–20 min',
+	'gambit': '5–20 min',
+	'clashpoint': '1–3 min',
 	'lanternfall': '10–20 min',
 	'clearance': '60–90 min',
 	'switchback': '20–30 min',
@@ -669,8 +736,8 @@ const RUN_LENGTH = {
 	'comet-tail': '2–4 min',
 	'puck-rush': '3–8 min',
 };
-const RUN_NOUN = { clashpoint: 'matches', lanternfall: 'nights', studio: 'sessions', mimic: 'matches', switchback: 'climbs' };
-const NEW_TOP = ['clashpoint', 'lanternfall', 'clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild'];
+const RUN_NOUN = { gambit: 'games', clashpoint: 'matches', lanternfall: 'nights', studio: 'sessions', mimic: 'matches', switchback: 'climbs' };
+const NEW_TOP = ['starward', 'clashpoint', 'live-wire', 'lanternfall', 'stackline', 'gambit', 'clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild'];
 // Games posted early as sneak peeks while they are still being built: a Beta sticker on the card and a note beside
 // the game. Take a game out of this list when its full version is posted.
 const BETA = {
@@ -1121,12 +1188,25 @@ function showLibrary() {
 	if (card && !card.el.hidden) { try { card.el.focus({ preventScroll: false }); } catch (e) {} }
 }
 
+// hub-layout v2: phones (either way up) and short landscape windows get the compact game page (CSS .app-compact):
+// the header folds into the game's bar as on wide pages and the stage fits the visible height. Never matches at
+// 1024 x 560 and up.
+const compactMQ = (window.matchMedia && window.matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 500px)')) || { matches: false };
+function onCompactChange() { if (current) applyWide(current); }
+if (compactMQ.addEventListener) compactMQ.addEventListener('change', onCompactChange);
+else if (compactMQ.addListener) compactMQ.addListener(onCompactChange);
+// hub-layout v2: --pub-h on #player = the join banner's height plus the player's row gap (0px while it is hidden).
+// The compact and small-window CSS takes it off the stage height so banner and stage fit on screen together.
+function pubFit() { const b = $('pub-banner'), h = b ? b.offsetHeight : 0; player.style.setProperty('--pub-h', h ? h + (parseFloat(getComputedStyle(player).rowGap) || 0) + 'px' : '0px'); }
+if (window.ResizeObserver && $('pub-banner')) new ResizeObserver(pubFit).observe($('pub-banner'));
 function applyWide(g) {
 	const w = !!(g && g.wide === true), sa = $('side-actions'), tools = $('bar-tools'), top = $('top-actions'), pcb = $('p-controls-block');
+	const c = !!g && compactMQ.matches;
 	player.classList.toggle('wide', w);
 	player.parentNode.classList.toggle('app-wide', w);
+	player.parentNode.classList.toggle('app-compact', c);
 	if (!sa || !tools || !top || !pcb) return;
-	if (w) { tools.appendChild(sa); tools.appendChild(soundBtn); return; }
+	if (w || c) { tools.appendChild(sa); tools.appendChild(soundBtn); return; }
 	if (sa.parentNode !== pcb.parentNode) pcb.parentNode.insertBefore(sa, pcb);
 	if (soundBtn.parentNode !== top) top.appendChild(soundBtn);
 }

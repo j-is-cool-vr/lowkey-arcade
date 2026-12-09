@@ -563,8 +563,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>window.RECESS = window.RECESS || { games: [] };</script>
-<script src="games-1.js?v=f02729e665"></script>
-<script src="games-2.js?v=55ca8be4f3"></script>
+<script src="games-1.js?v=d559b74207"></script>
+<script src="games-2.js?v=ca9f32acc2"></script>
 <script src="games-3.js?v=f54a69fa8c"></script>
 <script src="games-4.js?v=00b5b1423b"></script>
 <script>
@@ -573,7 +573,7 @@
 
 // ---------- Catalog ----------
 const ORDER = [
-	'clearance', 'switchback', 'mimic', 'overtime', 'studio',
+	'clashpoint', 'clearance', 'switchback', 'mimic', 'overtime', 'studio',
 	'blockwild',
 	'chassis', 'snowline', 'dead-signal', 'frontline', 'implode',
 	'ripsaw', 'rail-gunner', 'purge-protocol', 'night-maw', 'junk-karts', 'cue-club', 'hoop-heat', 'knock-on',
@@ -591,7 +591,7 @@ const ORDER = [
 	'gem-shift', 'word-rain', 'crypt-crawler',
 ];
 const SHELVES = [
-	{ title: 'New', ids: ['clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild', 'chassis', 'snowline', 'dead-signal', 'frontline'], cols: 4, feature: 2 },
+	{ title: 'New', ids: ['clashpoint', 'clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild', 'chassis', 'snowline', 'dead-signal', 'frontline'], cols: 4, feature: 2 },
 	{ title: 'Recently added', ids: ['implode', 'ripsaw', 'rail-gunner', 'purge-protocol', 'night-maw', 'junk-karts', 'cue-club', 'hoop-heat', 'vault-run', 'trial-burn', 'breach', 'drop-zone', 'scrapfist', 'void-lancer', 'hardpoint', 'swarmbreaker'], cols: 4 },
 	{ title: 'Build & sim', ids: ['assembly', 'fort-forge', 'span', 'rocket-yard', 'coaster-lab', 'reef-resort', 'ore-drift'], cols: 4 },
 	{ title: '3D', ids: ['dead-highway', 'long-shot', 'night-drift', 'deep-hunter', 'grave-rounds', 'cutline', 'iron-bout', 'saltfire', 'fathom-six', 'treadfire', 'mega-stomp', 'storm-probe', 'deep-cast', 'raw-feed', 'scrap-derby', 'canyon-ace', 'skyline-run', 'sky-circuit', 'hardlight', 'cloud-climb'], cols: 4 },
@@ -600,6 +600,7 @@ const SHELVES = [
 	{ title: 'Puzzle & strategy', ids: null, cols: 4 },
 ];
 const RUN_LENGTH = {
+	'clashpoint': '3–6 min',
 	'clearance': '60–90 min',
 	'switchback': '20–30 min',
 	'mimic': '10–15 min',
@@ -667,8 +668,8 @@ const RUN_LENGTH = {
 	'comet-tail': '2–4 min',
 	'puck-rush': '3–8 min',
 };
-const RUN_NOUN = { studio: 'sessions', mimic: 'matches', switchback: 'climbs' };
-const NEW_TOP = ['clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild'];
+const RUN_NOUN = { clashpoint: 'matches', studio: 'sessions', mimic: 'matches', switchback: 'climbs' };
+const NEW_TOP = ['clashpoint', 'clearance', 'switchback', 'mimic', 'overtime', 'studio', 'blockwild'];
 // Games posted early as sneak peeks while they are still being built: a Beta sticker on the card and a note beside
 // the game. Take a game out of this list when its full version is posted.
 const BETA = {
